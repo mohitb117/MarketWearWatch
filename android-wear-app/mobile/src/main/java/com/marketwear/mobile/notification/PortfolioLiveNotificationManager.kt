@@ -229,7 +229,10 @@ class PortfolioLiveNotificationManager(private val context: Context) {
     ): Notification {
         val arrowIconRes = statusArrowIconRes(spec.momentumBand)
         val trackerRes = trackerIconRes(spec.momentumBand)
-        val chipText = spec.shortCriticalText.take(7)
+        val trackerEmoji = spec.trackerEmoji.ifBlank {
+            if (spec.progress >= 500) "🚀" else "🚑"
+        }
+        val chipText = "$trackerEmoji ${spec.shortCriticalText}".trim()
         val now = System.currentTimeMillis()
 
         val (titleText, bodyText, toggleLabel) = when (expansionMode) {
@@ -249,11 +252,7 @@ class PortfolioLiveNotificationManager(private val context: Context) {
         val isGain = spec.progress >= 500
         val badgeBackgroundRes = if (isGain) R.drawable.bg_badge_gain else R.drawable.bg_badge_loss
         val badgeTextColor = chipColor
-        val badgeText = if (spec.shortCriticalText.startsWith("+") || spec.shortCriticalText.startsWith("-")) {
-            "↗ ${spec.shortCriticalText}"
-        } else {
-            spec.shortCriticalText
-        }
+        val badgeText = "$trackerEmoji ${spec.shortCriticalText}".trim()
 
         val compactGaugeBitmap = PortfolioLiveGaugeRenderer.renderGaugeBitmap(spec, width = 640, isCompact = true)
         val fullGaugeBitmap = PortfolioLiveGaugeRenderer.renderGaugeBitmap(spec, width = 640, isCompact = false)
@@ -351,7 +350,10 @@ class PortfolioLiveNotificationManager(private val context: Context) {
         toggleWeightModeIntent: PendingIntent
     ): Notification {
         val arrowIconRes = statusArrowIconRes(spec.momentumBand)
-        val chipText = spec.shortCriticalText.take(7)
+        val trackerEmoji = spec.trackerEmoji.ifBlank {
+            if (spec.progress >= 500) "🚀" else "🚑"
+        }
+        val chipText = "$trackerEmoji ${spec.shortCriticalText}".trim()
         val now = System.currentTimeMillis()
 
         val (titleText, bodyText, toggleLabel) = when (expansionMode) {
@@ -371,11 +373,7 @@ class PortfolioLiveNotificationManager(private val context: Context) {
         val isGain = spec.progress >= 500
         val badgeBackgroundRes = if (isGain) R.drawable.bg_badge_gain else R.drawable.bg_badge_loss
         val badgeTextColor = chipColor
-        val badgeText = if (spec.shortCriticalText.startsWith("+") || spec.shortCriticalText.startsWith("-")) {
-            "↗ ${spec.shortCriticalText}"
-        } else {
-            spec.shortCriticalText
-        }
+        val badgeText = "$trackerEmoji ${spec.shortCriticalText}".trim()
 
         val compactGaugeBitmap = PortfolioLiveGaugeRenderer.renderGaugeBitmap(spec, width = 640, isCompact = true)
         val fullGaugeBitmap = PortfolioLiveGaugeRenderer.renderGaugeBitmap(spec, width = 640, isCompact = false)
