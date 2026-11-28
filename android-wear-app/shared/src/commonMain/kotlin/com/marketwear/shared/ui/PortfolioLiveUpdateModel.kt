@@ -75,7 +75,9 @@ data class PortfolioLiveUpdateSpec(
     val expandedTitle: String = title,
     val expandedSubtitle: String = subtitle,
     val secondarySummaryLine: String = "",
-    val baselineLabel: String = "100.0"
+    val baselineLabel: String = "100.0",
+    val percentChange: Double = 0.0,
+    val trackerEmoji: String = ""
 )
 
 /**
@@ -159,8 +161,8 @@ object PortfolioLiveUpdateFormatter {
             }
 
             pct > 0.0 -> {
-                val deltaUnits = round(halfFraction * MIDPOINT).toInt().coerceIn(1, MIDPOINT)
-                progress = MIDPOINT + deltaUnits
+                val deltaUnits = round(pct * 10.0).toInt().coerceIn(1, MIDPOINT)
+                progress = (MIDPOINT + deltaUnits).coerceIn(MIDPOINT + 1, MAX_PROGRESS)
                 trendDirection = TrendDirection.POSITIVE
                 momentumBand = when {
                     intensity >= 0.65f -> PortfolioMomentumBand.STRONG_GAIN
@@ -182,8 +184,8 @@ object PortfolioLiveUpdateFormatter {
             }
 
             else -> {
-                val deltaUnits = round(halfFraction * MIDPOINT).toInt().coerceIn(1, MIDPOINT)
-                progress = MIDPOINT - deltaUnits
+                val deltaUnits = round(absPct * 10.0).toInt().coerceIn(1, MIDPOINT)
+                progress = (MIDPOINT - deltaUnits).coerceIn(0, MIDPOINT - 1)
                 trendDirection = TrendDirection.NEGATIVE
                 momentumBand = when {
                     intensity >= 0.65f -> PortfolioMomentumBand.STRONG_LOSS
@@ -205,27 +207,23 @@ object PortfolioLiveUpdateFormatter {
         }
 
         val shortCriticalText = formatShortCriticalPercent(pct)
-        val arrowGlyph = when (momentumBand) {
-            PortfolioMomentumBand.FLAT -> "→"
-            PortfolioMomentumBand.MILD_GAIN,
-            PortfolioMomentumBand.MODERATE_GAIN,
-            PortfolioMomentumBand.STRONG_GAIN -> "↗"
-            PortfolioMomentumBand.MILD_LOSS,
-            PortfolioMomentumBand.MODERATE_LOSS,
-            PortfolioMomentumBand.STRONG_LOSS -> "↘"
+        val trackerEmoji = when {
+            absPct < FLAT_EPSILON_PERCENT -> "⚖️"
+            pct > 0.0 -> "🚀"
+            else -> "🚑"
         }
         val rangeText = "${formatTwoDecimals(activeQuote.dayLow)}–${formatTwoDecimals(activeQuote.dayHigh)}"
         val title = "Portfolio ${activeQuote.formattedScore} (${activeQuote.formattedPercent})"
         val subtitle = "$enabledHoldingsCount/$totalHoldingsCount holdings · " +
-            "Range $rangeText · Center 100.0 · Log scale"
+            "Range $rangeText · Center 100.0"
         val subText = "$modeBadgeLabel · $enabledHoldingsCount/$totalHoldingsCount"
-        val collapsedTitle = "Portfolio ${activeQuote.formattedScore} · $arrowGlyph $shortCriticalText"
+        val collapsedTitle = "Portfolio ${activeQuote.formattedScore} · $trackerEmoji $shortCriticalText"
         val collapsedSubtitle = if (secondarySummaryLine.isNotBlank()) {
             "$secondarySummaryLine · Range $rangeText"
         } else {
             "$enabledHoldingsCount/$totalHoldingsCount holdings · Range $rangeText"
         }
-        val expandedTitle = "Portfolio Daily Score · ${activeQuote.formattedScore} (${activeQuote.formattedPercent})"
+        val expandedTitle = "Portfolio Daily Score · ${activeQuote.formattedScore} $trackerEmoji (${activeQuote.formattedPercent})"
         val expandedSubtitle = buildString {
             if (secondarySummaryLine.isNotBlank()) {
                 append(secondarySummaryLine)
@@ -254,7 +252,10 @@ object PortfolioLiveUpdateFormatter {
             collapsedSubtitle = collapsedSubtitle,
             expandedTitle = expandedTitle,
             expandedSubtitle = expandedSubtitle,
-            secondarySummaryLine = secondarySummaryLine
+            secondarySummaryLine = secondarySummaryLine,
+            baselineLabel = "100.0",
+            percentChange = pct,
+            trackerEmoji = trackerEmoji
         )
     }
 

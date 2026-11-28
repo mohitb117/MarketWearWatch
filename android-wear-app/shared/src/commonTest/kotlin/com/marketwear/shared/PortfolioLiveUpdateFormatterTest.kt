@@ -42,6 +42,42 @@ class PortfolioLiveUpdateFormatterTest {
     }
 
     @Test
+    fun score100_0MapsTo50PercentAndNeutralTrackerEmoji() {
+        val spec = PortfolioLiveUpdateFormatter.buildSpec(portfolioQuoteWithPct(100.0, 0.0))
+        assertEquals(500, spec.progress)
+        assertEquals(0.0, spec.percentChange)
+        assertEquals("⚖️", spec.trackerEmoji)
+        assertEquals(TrendDirection.POSITIVE, spec.trendDirection)
+    }
+
+    @Test
+    fun negativeFivePercentMapsTo45PercentAndAmbulanceEmoji() {
+        val spec = PortfolioLiveUpdateFormatter.buildSpec(portfolioQuoteWithPct(95.0, -5.0))
+        assertEquals(450, spec.progress)
+        assertEquals(-5.0, spec.percentChange)
+        assertEquals("🚑", spec.trackerEmoji)
+        assertEquals(TrendDirection.NEGATIVE, spec.trendDirection)
+        assertTrue(spec.collapsedTitle.contains("🚑"))
+    }
+
+    @Test
+    fun positiveFivePercentMapsTo55PercentAndRocketEmoji() {
+        val spec = PortfolioLiveUpdateFormatter.buildSpec(portfolioQuoteWithPct(105.0, 5.0))
+        assertEquals(550, spec.progress)
+        assertEquals(5.0, spec.percentChange)
+        assertEquals("🚀", spec.trackerEmoji)
+        assertEquals(TrendDirection.POSITIVE, spec.trendDirection)
+        assertTrue(spec.collapsedTitle.contains("🚀"))
+    }
+
+    @Test
+    fun positiveTenPercentMapsTo60Percent() {
+        val spec = PortfolioLiveUpdateFormatter.buildSpec(portfolioQuoteWithPct(110.0, 10.0))
+        assertEquals(600, spec.progress)
+        assertEquals("🚀", spec.trackerEmoji)
+    }
+
+    @Test
     fun logLinearScaleIsMonotonicSmoothAndUnbounded() {
         assertEquals(0.0, PortfolioLiveUpdateFormatter.logLinearHalfFraction(0.0))
         val samples = listOf(0.3, 1.5, 4.47, 10.0, 25.0, 50.0, 100.0, 500.0)
@@ -99,7 +135,7 @@ class PortfolioLiveUpdateFormatterTest {
 
         // Center-origin leftward loss: [0..progress dark], [progress..500 red], [500..1000 dark]
         assertEquals(3, screenshotDrop.segments.size)
-        assertTrue(screenshotDrop.progress in 250..280)
+        assertTrue(screenshotDrop.progress in 450..460)
         assertEquals(screenshotDrop.progress, screenshotDrop.segments[0].length)
         assertEquals(PortfolioLiveUpdateFormatter.TRACK_DARK, screenshotDrop.segments[0].argbColor)
         assertEquals(500 - screenshotDrop.progress, screenshotDrop.segments[1].length)
@@ -144,7 +180,7 @@ class PortfolioLiveUpdateFormatterTest {
             secondarySummaryLine = "Raw (39.17%): 98.25 (-1.75%)"
         )
         assertEquals("Normalized (100%) · 10/37", spec.subText)
-        assertTrue(spec.collapsedTitle.contains("↘ -4.47%"))
+        assertTrue(spec.collapsedTitle.contains("🚑 -4.47%"))
         assertTrue(spec.collapsedSubtitle.contains("Raw (39.17%): 98.25 (-1.75%)"))
         assertTrue(spec.expandedTitle.contains("Portfolio Daily Score"))
         assertTrue(spec.expandedSubtitle.contains("10/37 active"))
