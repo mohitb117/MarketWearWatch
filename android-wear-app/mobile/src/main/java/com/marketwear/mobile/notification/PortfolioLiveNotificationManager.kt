@@ -9,9 +9,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.provider.Settings
+import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -74,6 +76,16 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             PortfolioMomentumBand.MILD_LOSS,
             PortfolioMomentumBand.MODERATE_LOSS,
             PortfolioMomentumBand.STRONG_LOSS -> R.drawable.ic_tracker_down
+        }
+
+        fun resolveHighContrastChipColor(spec: PortfolioLiveUpdateSpec): Int = when (spec.momentumBand) {
+            PortfolioMomentumBand.FLAT -> Color.parseColor("#E2E8F0") // Crisp Light Silver
+            PortfolioMomentumBand.MILD_GAIN,
+            PortfolioMomentumBand.MODERATE_GAIN,
+            PortfolioMomentumBand.STRONG_GAIN -> Color.parseColor("#34D399") // Light, luminous Mint/Emerald (high contrast outline)
+            PortfolioMomentumBand.MILD_LOSS,
+            PortfolioMomentumBand.MODERATE_LOSS,
+            PortfolioMomentumBand.STRONG_LOSS -> Color.parseColor("#FF6B6B") // Light, luminous Coral Red (high contrast outline)
         }
     }
 
@@ -217,22 +229,8 @@ class PortfolioLiveNotificationManager(private val context: Context) {
     ): Notification {
         val arrowIconRes = statusArrowIconRes(spec.momentumBand)
         val trackerRes = trackerIconRes(spec.momentumBand)
-
-        val progressStyle = Notification.ProgressStyle()
-            .setStyledByProgress(true)
-            .setProgress(spec.progress)
-            .setProgressSegments(
-                spec.segments.map { seg ->
-                    Notification.ProgressStyle.Segment(seg.length).setColor(seg.argbColor)
-                }
-            )
-            .setProgressPoints(
-                listOf(
-                    Notification.ProgressStyle.Point(spec.baselinePoint)
-                        .setColor(PortfolioLiveUpdateFormatter.BASELINE_POINT_WHITE)
-                )
-            )
-            .setProgressTrackerIcon(Icon.createWithResource(context, trackerRes))
+        val chipText = spec.shortCriticalText.take(7)
+        val now = System.currentTimeMillis()
 
         val (titleText, bodyText, toggleLabel) = when (expansionMode) {
             NotificationExpansionMode.COLLAPSED -> Triple(
@@ -247,8 +245,39 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             )
         }
 
-        val chipText = spec.shortCriticalText.take(7)
-        val now = System.currentTimeMillis()
+        val chipColor = resolveHighContrastChipColor(spec)
+        val isGain = spec.progress >= 500
+        val badgeBackgroundRes = if (isGain) R.drawable.bg_badge_gain else R.drawable.bg_badge_loss
+        val badgeTextColor = chipColor
+        val badgeText = if (spec.shortCriticalText.startsWith("+") || spec.shortCriticalText.startsWith("-")) {
+            "↗ ${spec.shortCriticalText}"
+        } else {
+            spec.shortCriticalText
+        }
+
+        val compactGaugeBitmap = PortfolioLiveGaugeRenderer.renderGaugeBitmap(spec, width = 640, isCompact = true)
+        val fullGaugeBitmap = PortfolioLiveGaugeRenderer.renderGaugeBitmap(spec, width = 640, isCompact = false)
+
+        val collapsedViews = RemoteViews(context.packageName, R.layout.notification_portfolio_live_collapsed).apply {
+            setTextViewText(R.id.notif_score_title, spec.collapsedTitle)
+            setTextViewText(R.id.notif_badge_percent, badgeText)
+            setTextColor(R.id.notif_badge_percent, badgeTextColor)
+            setInt(R.id.notif_badge_percent, "setBackgroundResource", badgeBackgroundRes)
+            setImageViewBitmap(R.id.notif_progress_gauge, compactGaugeBitmap)
+        }
+
+        val expandedViews = RemoteViews(context.packageName, R.layout.notification_portfolio_live_expanded).apply {
+            setTextViewText(R.id.notif_score_title, spec.expandedTitle)
+            setTextViewText(R.id.notif_badge_percent, badgeText)
+            setTextColor(R.id.notif_badge_percent, badgeTextColor)
+            setInt(R.id.notif_badge_percent, "setBackgroundResource", badgeBackgroundRes)
+            setImageViewBitmap(R.id.notif_progress_gauge, fullGaugeBitmap)
+            setTextViewText(R.id.notif_subtitle_text, spec.expandedSubtitle)
+            setTextViewText(R.id.notif_meta_subtext, spec.subText)
+            setOnClickPendingIntent(R.id.notif_action_toggle, toggleWeightModeIntent)
+        }
+
+        val primaryViews = if (expansionMode == NotificationExpansionMode.EXPANDED) expandedViews else collapsedViews
 
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(arrowIconRes)
@@ -258,7 +287,8 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             .setShortCriticalText(chipText)
             .setWhen(now)
             .setShowWhen(true)
-            .setColor(spec.accentArgb)
+            .setProgress(spec.maxProgress, spec.progress, false)
+            .setColor(chipColor)
             .setOngoing(true)
             .setLocalOnly(true)
             .setOnlyAlertOnce(true)
@@ -268,7 +298,9 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setContentIntent(launchIntent)
-            .setStyle(progressStyle)
+            .setCustomContentView(primaryViews)
+            .setCustomBigContentView(expandedViews)
+            .setStyle(Notification.DecoratedCustomViewStyle())
             .addAction(
                 Notification.Action.Builder(
                     Icon.createWithResource(context, arrowIconRes),
@@ -276,27 +308,37 @@ class PortfolioLiveNotificationManager(private val context: Context) {
                     toggleExpansionIntent
                 ).build()
             )
-
-        val chipExtras = android.os.Bundle().apply {
-            putCharSequence("android.shortCriticalText", chipText)
-            putString("android.ongoingActivityNoti.chipExpandedText", chipText)
-            putString("android.ongoingActivityNoti.chipText", chipText)
-            putString("android.ongoingActivityPrimaryInfo", chipText)
-            putString("android.ongoingActivityNoti.nowbarPrimaryInfo", chipText)
-            putBoolean("android.ongoingActivityNoti.show", true)
-            putInt("android.ongoingActivityNoti.style", 1)
-        }
-        builder.addExtras(chipExtras)
-
-        if (expansionMode == NotificationExpansionMode.EXPANDED) {
-            builder.addAction(
+            .addAction(
                 Notification.Action.Builder(
                     Icon.createWithResource(context, arrowIconRes),
                     "Toggle Norm",
                     toggleWeightModeIntent
                 ).build()
             )
+
+        val chipExtras = android.os.Bundle().apply {
+            putCharSequence("android.shortCriticalText", chipText)
+            putBoolean("android.requestPromotedOngoing", true)
+            putString("android.ongoingActivityNoti.chipExpandedText", chipText)
+            putString("android.ongoingActivityNoti.chipText", chipText)
+            putString("android.ongoingActivityPrimaryInfo", chipText)
+            putString("android.ongoingActivityNoti.primaryInfo", chipText)
+            putString("android.ongoingActivityNoti.nowbarPrimaryInfo", chipText)
+            putBoolean("android.ongoingActivityNoti.show", true)
+            putInt("android.ongoingActivityNoti.style", 1)
+            putInt("android.ongoingActivityNoti.chipColor", chipColor)
+            putInt("android.ongoingActivityNoti.primaryColor", chipColor)
+            putInt("android.ongoingActivityCardIconBg", chipColor)
+            putInt("android.ongoingActivityNoti.progress", spec.progress)
+            putInt("android.ongoingActivityNoti.progressMax", spec.maxProgress)
+            putBoolean("android.ongoingActivityNoti.progressIndeterminate", false)
+            putInt("android.progress", spec.progress)
+            putInt("android.progressMax", spec.maxProgress)
+            putBoolean("android.progressIndeterminate", false)
+            putParcelable("android.ongoingActivityNoti.expandedRemoteView", expandedViews)
+            putParcelable("android.ongoingActivityNoti.nowbarExpandRemoteView", expandedViews)
         }
+        builder.addExtras(chipExtras)
 
         return builder.build()
     }
@@ -309,6 +351,9 @@ class PortfolioLiveNotificationManager(private val context: Context) {
         toggleWeightModeIntent: PendingIntent
     ): Notification {
         val arrowIconRes = statusArrowIconRes(spec.momentumBand)
+        val chipText = spec.shortCriticalText.take(7)
+        val now = System.currentTimeMillis()
+
         val (titleText, bodyText, toggleLabel) = when (expansionMode) {
             NotificationExpansionMode.COLLAPSED -> Triple(
                 spec.collapsedTitle,
@@ -322,18 +367,47 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             )
         }
 
-        val chipText = spec.shortCriticalText.take(7)
-        val now = System.currentTimeMillis()
+        val chipColor = resolveHighContrastChipColor(spec)
+        val isGain = spec.progress >= 500
+        val badgeBackgroundRes = if (isGain) R.drawable.bg_badge_gain else R.drawable.bg_badge_loss
+        val badgeTextColor = chipColor
+        val badgeText = if (spec.shortCriticalText.startsWith("+") || spec.shortCriticalText.startsWith("-")) {
+            "↗ ${spec.shortCriticalText}"
+        } else {
+            spec.shortCriticalText
+        }
+
+        val compactGaugeBitmap = PortfolioLiveGaugeRenderer.renderGaugeBitmap(spec, width = 640, isCompact = true)
+        val fullGaugeBitmap = PortfolioLiveGaugeRenderer.renderGaugeBitmap(spec, width = 640, isCompact = false)
+
+        val collapsedViews = RemoteViews(context.packageName, R.layout.notification_portfolio_live_collapsed).apply {
+            setTextViewText(R.id.notif_score_title, spec.collapsedTitle)
+            setTextViewText(R.id.notif_badge_percent, badgeText)
+            setTextColor(R.id.notif_badge_percent, badgeTextColor)
+            setInt(R.id.notif_badge_percent, "setBackgroundResource", badgeBackgroundRes)
+            setImageViewBitmap(R.id.notif_progress_gauge, compactGaugeBitmap)
+        }
+
+        val expandedViews = RemoteViews(context.packageName, R.layout.notification_portfolio_live_expanded).apply {
+            setTextViewText(R.id.notif_score_title, spec.expandedTitle)
+            setTextViewText(R.id.notif_badge_percent, badgeText)
+            setTextColor(R.id.notif_badge_percent, badgeTextColor)
+            setInt(R.id.notif_badge_percent, "setBackgroundResource", badgeBackgroundRes)
+            setImageViewBitmap(R.id.notif_progress_gauge, fullGaugeBitmap)
+            setTextViewText(R.id.notif_subtitle_text, spec.expandedSubtitle)
+            setTextViewText(R.id.notif_meta_subtext, spec.subText)
+            setOnClickPendingIntent(R.id.notif_action_toggle, toggleWeightModeIntent)
+        }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(arrowIconRes)
             .setContentTitle(titleText)
             .setContentText(bodyText)
             .setSubText(spec.subText)
-            .setProgress(spec.maxProgress, spec.progress, false)
             .setWhen(now)
             .setShowWhen(true)
-            .setColor(spec.accentArgb)
+            .setProgress(spec.maxProgress, spec.progress, false)
+            .setColor(chipColor)
             .setOngoing(true)
             .setLocalOnly(true)
             .setOnlyAlertOnce(true)
@@ -342,6 +416,9 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(launchIntent)
+            .setCustomContentView(collapsedViews)
+            .setCustomBigContentView(expandedViews)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .addAction(
                 NotificationCompat.Action.Builder(
                     arrowIconRes,
@@ -349,33 +426,37 @@ class PortfolioLiveNotificationManager(private val context: Context) {
                     toggleExpansionIntent
                 ).build()
             )
-
-        val chipExtras = android.os.Bundle().apply {
-            putCharSequence("android.shortCriticalText", chipText)
-            putString("android.ongoingActivityNoti.chipExpandedText", chipText)
-            putString("android.ongoingActivityNoti.chipText", chipText)
-            putString("android.ongoingActivityPrimaryInfo", chipText)
-            putString("android.ongoingActivityNoti.nowbarPrimaryInfo", chipText)
-            putBoolean("android.ongoingActivityNoti.show", true)
-            putInt("android.ongoingActivityNoti.style", 1)
-        }
-        builder.addExtras(chipExtras)
-
-        if (expansionMode == NotificationExpansionMode.EXPANDED) {
-            builder.setStyle(
-                NotificationCompat.BigTextStyle()
-                    .bigText(bodyText)
-                    .setBigContentTitle(titleText)
-                    .setSummaryText(spec.subText)
-            )
-            builder.addAction(
+            .addAction(
                 NotificationCompat.Action.Builder(
                     arrowIconRes,
                     "Toggle Norm",
                     toggleWeightModeIntent
                 ).build()
             )
+
+        val chipExtras = android.os.Bundle().apply {
+            putCharSequence("android.shortCriticalText", chipText)
+            putBoolean("android.requestPromotedOngoing", true)
+            putString("android.ongoingActivityNoti.chipExpandedText", chipText)
+            putString("android.ongoingActivityNoti.chipText", chipText)
+            putString("android.ongoingActivityPrimaryInfo", chipText)
+            putString("android.ongoingActivityNoti.primaryInfo", chipText)
+            putString("android.ongoingActivityNoti.nowbarPrimaryInfo", chipText)
+            putBoolean("android.ongoingActivityNoti.show", true)
+            putInt("android.ongoingActivityNoti.style", 1)
+            putInt("android.ongoingActivityNoti.chipColor", chipColor)
+            putInt("android.ongoingActivityNoti.primaryColor", chipColor)
+            putInt("android.ongoingActivityCardIconBg", chipColor)
+            putInt("android.ongoingActivityNoti.progress", spec.progress)
+            putInt("android.ongoingActivityNoti.progressMax", spec.maxProgress)
+            putBoolean("android.ongoingActivityNoti.progressIndeterminate", false)
+            putInt("android.progress", spec.progress)
+            putInt("android.progressMax", spec.maxProgress)
+            putBoolean("android.progressIndeterminate", false)
+            putParcelable("android.ongoingActivityNoti.expandedRemoteView", expandedViews)
+            putParcelable("android.ongoingActivityNoti.nowbarExpandRemoteView", expandedViews)
         }
+        builder.addExtras(chipExtras)
 
         return builder.build()
     }
