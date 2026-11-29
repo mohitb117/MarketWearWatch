@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { IndexQuote, toUnnormalizedPortfolioQuote } from '../data/marketData';
 import { SectorIcon } from './SectorIcon';
-import { RefreshCw, Watch } from 'lucide-react';
+import { RefreshCw, Watch, Bell, CheckCircle2, ShieldCheck, Sparkles, TrendingUp } from 'lucide-react';
 
 interface MobileCompanionPreviewProps {
   quotes: IndexQuote[];
@@ -19,6 +19,9 @@ export const MobileCompanionPreview: React.FC<MobileCompanionPreviewProps> = ({
   onRefreshAndSync,
 }) => {
   const [isNormalizedMode, setIsNormalizedMode] = useState<boolean>(true);
+  const [activeView, setActiveView] = useState<'dashboard' | 'notification'>('dashboard');
+  const [mockChangePct, setMockChangePct] = useState<number | null>(null);
+
   const portfolioQuote = quotes.find((q) => q.category === 'PORTFOLIO');
   const indices = quotes.filter((q) => q.category === 'INDEX');
   const sectors = quotes.filter((q) => q.category === 'SECTOR');
@@ -110,8 +113,182 @@ export const MobileCompanionPreview: React.FC<MobileCompanionPreviewProps> = ({
           </div>
         </div>
 
+        {/* View Mode Toggle: Dashboard vs Live Notification */}
+        <div className="bg-neutral-900/60 px-3 py-1.5 border-b border-neutral-800 flex gap-1.5 shrink-0">
+          <button
+            onClick={() => setActiveView('dashboard')}
+            className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+              activeView === 'dashboard'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            App Dashboard
+          </button>
+          <button
+            onClick={() => setActiveView('notification')}
+            className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer ${
+              activeView === 'notification'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            <Bell className="w-3 h-3" />
+            <span>Live Notification</span>
+          </button>
+        </div>
+
         {/* Scrollable Dashboard Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar" style={{ scrollbarWidth: 'none' }}>
+          {activeView === 'notification' ? (
+            /* Android 16+ & Samsung One UI 7 Live Notification Shade Simulation */
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-300">
+                  <Bell className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Ongoing Live Activity Shade</span>
+                </div>
+                <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                  Zero RemoteViews
+                </span>
+              </div>
+
+              {/* Interactive Scenario Presets */}
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: 'Live (+1.15%)', val: 1.15, emoji: '🚀' },
+                  { label: '+5.0% Rally', val: 5.0, emoji: '🚀' },
+                  { label: '-5.0% Pullback', val: -5.0, emoji: '🚑' },
+                  { label: '0.0% Flat', val: 0.0, emoji: '⚖️' },
+                ].map((preset) => {
+                  const currentVal = mockChangePct !== null ? mockChangePct : portfolioQuote ? portfolioQuote.percentChange : 1.15;
+                  const isSelected = Math.abs(currentVal - preset.val) < 0.01;
+                  return (
+                    <button
+                      key={preset.label}
+                      onClick={() => setMockChangePct(preset.val)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-sky-500 text-white shadow-sm'
+                          : 'bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      <span>{preset.emoji} {preset.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Authentic One UI 7 / Android 16 Notification Card */}
+              {(() => {
+                const effectivePct = mockChangePct !== null ? mockChangePct : portfolioQuote ? portfolioQuote.percentChange : 1.15;
+                const clampedProgress = Math.max(0, Math.min(1000, Math.round(500 + effectivePct * 10)));
+                const isGain = effectivePct > 0.05;
+                const isLoss = effectivePct < -0.05;
+                const accentColor = isGain ? '#00E676' : isLoss ? '#FF1744' : '#E2E8F0';
+                const trackerEmoji = isGain ? '🚀' : isLoss ? '🚑' : '⚖️';
+                const formattedSign = effectivePct > 0 ? '+' : '';
+
+                return (
+                  <div className="bg-neutral-900/90 border border-neutral-700/80 rounded-2xl p-4 shadow-xl space-y-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 to-sky-700 flex items-center justify-center text-white shrink-0 shadow-md">
+                        <TrendingUp className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-sm font-black text-white flex items-center gap-1.5">
+                            <span>{trackerEmoji}</span>
+                            <span style={{ color: accentColor }}>
+                              {formattedSign}{effectivePct.toFixed(2)}%
+                            </span>
+                          </h3>
+                          <span className="text-[10px] font-mono text-neutral-400">now</span>
+                        </div>
+                        <p className="text-[10px] text-neutral-300 truncate mt-0.5 font-mono">
+                          Norm (100%): {(100 + effectivePct).toFixed(2)} ({formattedSign}{effectivePct.toFixed(2)}%) · Range 100.00–101.50
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Bipolar Dynamic Seek Bar */}
+                    <div className="pt-2 pb-1">
+                      <div className="w-full h-2.5 bg-slate-700/80 rounded-full relative overflow-visible shadow-inner">
+                        {/* Midpoint Balance Tick (50% origin) */}
+                        <div
+                          className="absolute left-1/2 -top-1 w-1 h-4.5 bg-white rounded-full z-10 shadow-sm"
+                          style={{ transform: 'translateX(-50%)' }}
+                          title="50% Balance Origin"
+                        />
+
+                        {/* Active Progress Segment Fill */}
+                        {clampedProgress >= 500 ? (
+                          <div
+                            className="absolute top-0 h-full rounded-r-full transition-all duration-300"
+                            style={{
+                              left: '50%',
+                              width: `${(clampedProgress - 500) / 10}%`,
+                              backgroundColor: '#00E676',
+                            }}
+                          />
+                        ) : (
+                          <div
+                            className="absolute top-0 h-full rounded-l-full transition-all duration-300"
+                            style={{
+                              left: `${clampedProgress / 10}%`,
+                              width: `${(500 - clampedProgress) / 10}%`,
+                              backgroundColor: '#FF1744',
+                            }}
+                          />
+                        )}
+
+                        {/* Dynamic Tracker Thumb Icon Riding on Seek Bar */}
+                        <div
+                          className="absolute top-1/2 w-7 h-7 rounded-full border-2 border-white flex items-center justify-center text-xs shadow-lg transition-all duration-300 select-none z-20"
+                          style={{
+                            left: `${clampedProgress / 10}%`,
+                            transform: 'translate(-50%, -50%)',
+                            backgroundColor: accentColor,
+                          }}
+                        >
+                          <span>{trackerEmoji}</span>
+                        </div>
+                      </div>
+
+                      {/* Scale Labels */}
+                      <div className="flex items-center justify-between text-[9px] font-mono text-neutral-400 mt-2.5">
+                        <span>40% (-10%)</span>
+                        <span className="text-white font-bold">50% Balance (⚖️ 100.0)</span>
+                        <span>60% (+10%)</span>
+                      </div>
+                    </div>
+
+                    {/* Technical Contract Specs */}
+                    <div className="bg-neutral-950/80 rounded-xl p-2.5 border border-neutral-800 text-[10px] space-y-1 font-mono">
+                      <div className="flex justify-between text-neutral-400">
+                        <span>Template:</span>
+                        <span className="text-sky-300">Notification.ProgressStyle</span>
+                      </div>
+                      <div className="flex justify-between text-neutral-400">
+                        <span>Progress Score:</span>
+                        <span className="text-white font-bold">{clampedProgress} / 1000 ({(clampedProgress / 10).toFixed(1)}%)</span>
+                      </div>
+                      <div className="flex justify-between text-neutral-400">
+                        <span>Active Color:</span>
+                        <span className="font-bold" style={{ color: accentColor }}>{accentColor}</span>
+                      </div>
+                      <div className="flex justify-between text-neutral-400">
+                        <span>Thumb Icon:</span>
+                        <span className="text-white">{trackerEmoji} 96x96 ARGB_8888</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          ) : (
+            /* Standard Dashboard Content */
+            <>
           {/* Portfolio Daily Score (100-Baseline) Hero Card */}
           {portfolioQuote && (() => {
             const unnormalizedQuote = toUnnormalizedPortfolioQuote(portfolioQuote);
@@ -248,7 +425,9 @@ export const MobileCompanionPreview: React.FC<MobileCompanionPreviewProps> = ({
               })}
             </div>
           </div>
-        </div>
+        </>
+      )}
+    </div>
 
         {/* Bottom Sync Bar */}
         <div className="bg-neutral-900 border-t border-neutral-800 p-3 flex flex-col gap-2">
