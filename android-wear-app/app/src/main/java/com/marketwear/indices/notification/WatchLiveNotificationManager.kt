@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -28,9 +29,11 @@ import com.marketwear.shared.model.IndexQuote
 import com.marketwear.shared.model.PortfolioRegistry
 import com.marketwear.shared.ui.MarketUiStateBuilder
 import com.marketwear.shared.ui.PortfolioCardUiState
+import com.marketwear.shared.ui.PortfolioLiveNotificationDesign
 import com.marketwear.shared.ui.PortfolioLiveUpdateFormatter
 import com.marketwear.shared.ui.PortfolioLiveUpdateSpec
 import com.marketwear.shared.ui.PortfolioMomentumBand
+import com.marketwear.shared.ui.PortfolioTrackerIconFactory
 import com.marketwear.shared.ui.PortfolioWeightMode
 import com.marketwear.shared.ui.TrendDirection
 import kotlin.math.abs
@@ -60,15 +63,19 @@ class WatchLiveNotificationManager(private val context: Context) {
         private const val REQUEST_CODE_OPEN_PHONE = 2002
 
         @DrawableRes
-        fun statusArrowIconRes(band: PortfolioMomentumBand): Int = when (band) {
-            PortfolioMomentumBand.FLAT -> R.drawable.ic_stat_arrow_flat
+        fun statusTrackerIconRes(band: PortfolioMomentumBand): Int = when (band) {
+            PortfolioMomentumBand.FLAT -> R.drawable.ic_stat_scales
             PortfolioMomentumBand.MILD_GAIN,
             PortfolioMomentumBand.MODERATE_GAIN,
-            PortfolioMomentumBand.STRONG_GAIN -> R.drawable.ic_stat_arrow_up
+            PortfolioMomentumBand.STRONG_GAIN -> R.drawable.ic_stat_rocket
             PortfolioMomentumBand.MILD_LOSS,
             PortfolioMomentumBand.MODERATE_LOSS,
-            PortfolioMomentumBand.STRONG_LOSS -> R.drawable.ic_stat_arrow_down
+            PortfolioMomentumBand.STRONG_LOSS -> R.drawable.ic_stat_ambulance
         }
+
+        @Deprecated("Use statusTrackerIconRes", ReplaceWith("statusTrackerIconRes(band)"))
+        @DrawableRes
+        fun statusArrowIconRes(band: PortfolioMomentumBand): Int = statusTrackerIconRes(band)
 
         @DrawableRes
         fun trackerIconRes(band: PortfolioMomentumBand): Int = when (band) {
@@ -93,36 +100,37 @@ class WatchLiveNotificationManager(private val context: Context) {
     fun showOrUpdateFromDashboard(dashboard: com.marketwear.shared.ui.MarketDashboardState) {
         if (!isNotificationPermissionGranted()) return
         val cardState = dashboard.portfolioState
+        val designState = PortfolioLiveNotificationDesign.resolve(cardState.activeQuote.percentChange)
         val spx = dashboard.indices.firstOrNull { it.symbol == "SPX" || it.symbol == "^GSPC" }
         val ndx = dashboard.indices.firstOrNull { it.symbol == "NDX" || it.symbol == "^NDX" }
 
-        val spec = cardState.liveUpdateSpec
-        val arrowGlyph = when (cardState.trendDirection) {
-            TrendDirection.POSITIVE -> "↗"
-            TrendDirection.NEGATIVE -> "↘"
-        }
-
-        val collapsedTitle = "Portfolio ${cardState.activeQuote.formattedScore} · $arrowGlyph ${spec.shortCriticalText}"
+        val collapsedTitle = "${designState.trackerEmoji} ${cardState.activeQuote.formattedPercent} · Portfolio ${cardState.activeQuote.formattedScore}"
         val collapsedSummary = buildList {
             add("${cardState.watchSecondaryLabel} (${cardState.secondaryQuote.formattedPercent})")
             if (spx != null) add("SPX ${spx.formattedPercent}")
             if (ndx != null) add("NDX ${ndx.formattedPercent}")
         }.joinToString(" · ")
 
-        val expandedTitle = "Portfolio ${cardState.activeQuote.formattedScore} (${cardState.activeQuote.formattedPercent})"
+        val expandedTitle = "${designState.trackerEmoji} Portfolio ${cardState.activeQuote.formattedScore} (${cardState.activeQuote.formattedPercent})"
         val expandedSummary = buildList {
             add("${cardState.watchSecondaryLabel} (${cardState.secondaryQuote.formattedPercent})")
             add("${cardState.enabledHoldingsCount}/${cardState.totalHoldingsCount} Holdings")
         }.joinToString(" · ")
 
+        val trackerBitmap = PortfolioTrackerIconFactory.createTrackerBitmap(
+            emoji = designState.trackerEmoji,
+            color = designState.color,
+            size = 96
+        ) ?: renderWatchBadgeBitmap(cardState, designState)
+
         postWatchNotification(
-            spec = spec,
+            designState = designState,
             collapsedTitle = collapsedTitle,
             collapsedText = collapsedSummary,
             expandedTitle = expandedTitle,
             expandedSummary = expandedSummary,
-            badgeBitmap = renderWatchBadgeBitmap(cardState),
-            expandedCardBitmap = renderWatchExpandedCardBitmap(cardState, spx, ndx)
+            badgeBitmap = trackerBitmap,
+            expandedCardBitmap = renderWatchExpandedCardBitmap(cardState, spx, ndx, designState)
         )
     }
 
@@ -147,19 +155,26 @@ class WatchLiveNotificationManager(private val context: Context) {
         if (!isNotificationPermissionGranted()) return
         val fallbackQuote = PortfolioRegistry.createDefaultFallbackPortfolioQuote(0L)
         val fallbackCard = MarketUiStateBuilder.buildPortfolioCardState(fallbackQuote)
+        val designState = PortfolioLiveNotificationDesign.resolve(fallbackQuote.percentChange)
+        val trackerBitmap = PortfolioTrackerIconFactory.createTrackerBitmap(
+            emoji = designState.trackerEmoji,
+            color = designState.color,
+            size = 96
+        ) ?: renderWatchBadgeBitmap(fallbackCard, designState)
+
         postWatchNotification(
-            spec = spec,
-            collapsedTitle = spec.collapsedTitle,
+            designState = designState,
+            collapsedTitle = "${designState.trackerEmoji} ${fallbackQuote.formattedPercent} · ${spec.collapsedTitle}",
             collapsedText = spec.collapsedSubtitle,
-            expandedTitle = spec.expandedTitle,
+            expandedTitle = "${designState.trackerEmoji} ${spec.expandedTitle}",
             expandedSummary = spec.subText,
-            badgeBitmap = renderWatchBadgeBitmap(fallbackCard),
-            expandedCardBitmap = renderWatchExpandedCardBitmap(fallbackCard, null, null)
+            badgeBitmap = trackerBitmap,
+            expandedCardBitmap = renderWatchExpandedCardBitmap(fallbackCard, null, null, designState)
         )
     }
 
     private fun postWatchNotification(
-        spec: PortfolioLiveUpdateSpec,
+        designState: PortfolioLiveNotificationDesign.NotificationDesignState,
         collapsedTitle: String,
         collapsedText: String,
         expandedTitle: String,
@@ -190,7 +205,11 @@ class WatchLiveNotificationManager(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val arrowIconRes = statusArrowIconRes(spec.momentumBand)
+        val trackerIconRes = when {
+            designState.progress > 500 -> R.drawable.ic_stat_rocket
+            designState.progress < 500 -> R.drawable.ic_stat_ambulance
+            else -> R.drawable.ic_stat_scales
+        }
 
         val bigPictureStyle = NotificationCompat.BigPictureStyle()
             .bigPicture(expandedCardBitmap)
@@ -199,25 +218,24 @@ class WatchLiveNotificationManager(private val context: Context) {
             .setSummaryText(expandedSummary)
 
         val openOnWatchAction = NotificationCompat.Action.Builder(
-            arrowIconRes,
+            trackerIconRes,
             "Open on Watch",
             watchLaunchIntent
         ).build()
 
         val openOnPhoneAction = NotificationCompat.Action.Builder(
-            R.drawable.ic_trend_up,
+            trackerIconRes,
             "Open on Phone",
             openOnPhoneIntent
         ).build()
 
         val notificationBuilder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(arrowIconRes)
+            .setSmallIcon(trackerIconRes)
             .setLargeIcon(badgeBitmap)
             .setContentTitle(collapsedTitle)
             .setContentText(collapsedText)
-            .setSubText(spec.subText)
             .setStyle(bigPictureStyle)
-            .setColor(spec.accentArgb)
+            .setColor(designState.color)
             .setOngoing(true)
             .setLocalOnly(true)
             .setOnlyAlertOnce(true)
@@ -230,7 +248,7 @@ class WatchLiveNotificationManager(private val context: Context) {
 
         // Attach Wear OS OngoingActivity metadata so Wear OS SystemUI registers this as an
         // official ongoing activity (pinned at the top of the notification tray + watch face indicator)
-        // while keeping the expandable BigPictureStyle graphic card and 2 separate action buttons.
+        // with the dynamic rocket/ambulance tracker icon and dynamic emoji status template.
         runCatching {
             val ongoingStatus = Status.Builder()
                 .addTemplate(collapsedTitle)
@@ -240,7 +258,7 @@ class WatchLiveNotificationManager(private val context: Context) {
                 NOTIFICATION_ID,
                 notificationBuilder
             )
-                .setStaticIcon(arrowIconRes)
+                .setStaticIcon(trackerIconRes)
                 .setTouchIntent(watchLaunchIntent)
                 .setStatus(ongoingStatus)
                 .build()
@@ -266,17 +284,17 @@ class WatchLiveNotificationManager(private val context: Context) {
     private fun renderWatchExpandedCardBitmap(
         cardState: PortfolioCardUiState,
         spx: IndexQuote?,
-        ndx: IndexQuote?
+        ndx: IndexQuote?,
+        designState: PortfolioLiveNotificationDesign.NotificationDesignState
     ): Bitmap {
         val width = 420
         val height = 252
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        val isGain = cardState.trendDirection == TrendDirection.POSITIVE
-        val accentColor = if (isGain) 0xFF00E676.toInt() else 0xFFFF3B30.toInt()
-        val accentGlowColor = if (isGain) 0x3800E676 else 0x38FF3B30
-        val pillBgColor = if (isGain) 0x2400E676 else 0x24FF3B30
+        val accentColor = designState.color
+        val accentGlowColor = 0x38000000 or (accentColor and 0x00FFFFFF)
+        val pillBgColor = 0x24000000 or (accentColor and 0x00FFFFFF)
 
         // 1. Obsidian Card Background & Border
         val cardRect = RectF(2f, 2f, width - 2f, height - 2f)
@@ -304,16 +322,17 @@ class WatchLiveNotificationManager(private val context: Context) {
         val boldSans = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         val mediumSans = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
 
-        // 2. Top Header: Mode Pill + Delta Pill + Day Range
+        // 2. Top Header: Mode Pill (with dynamic tracker emoji) + Delta Pill + Day Range
         val modePillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = pillBgColor
             style = Paint.Style.FILL
         }
-        val modeLabel = if (cardState.weightMode == PortfolioWeightMode.NORMALIZED_100) {
+        val modeText = if (cardState.weightMode == PortfolioWeightMode.NORMALIZED_100) {
             "100% Normalized"
         } else {
             "Raw Portfolio"
         }
+        val modeLabel = "${designState.trackerEmoji} $modeText"
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
             textSize = 18f
@@ -437,11 +456,11 @@ class WatchLiveNotificationManager(private val context: Context) {
             canvas.drawCircle(lastX, lastY, 4.5f, solidDotPaint)
         }
 
-        // 4. 50%-Centered Log-Linear Fluctuation Gauge Bar (y = 144..158)
+        // 4. Bipolar 50%-Centered Fluctuation Gauge Bar with Dynamic Tracker Thumb (y = 144..158)
         drawCenterGaugeOnCanvas(
             canvas = canvas,
+            designState = designState,
             percentChange = cardState.activeQuote.percentChange,
-            accentColor = accentColor,
             left = chartLeft,
             right = chartRight,
             barTop = 144f,
@@ -520,15 +539,13 @@ class WatchLiveNotificationManager(private val context: Context) {
      * Renders a crisp 96x96 circular Obsidian Terminal badge bitmap for the collapsed watch
      * notification card showing the intraday sparkline and 50%-centered log-linear gauge.
      */
-    private fun renderWatchBadgeBitmap(cardState: PortfolioCardUiState): Bitmap {
+    private fun renderWatchBadgeBitmap(
+        cardState: PortfolioCardUiState,
+        designState: PortfolioLiveNotificationDesign.NotificationDesignState
+    ): Bitmap {
         val size = 96
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-
-        val accentColor = when (cardState.trendDirection) {
-            TrendDirection.POSITIVE -> 0xFF00E676.toInt()
-            TrendDirection.NEGATIVE -> 0xFFFF3B30.toInt()
-        }
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF0C111A.toInt()
@@ -562,7 +579,7 @@ class WatchLiveNotificationManager(private val context: Context) {
                 if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = accentColor
+                color = designState.color
                 style = Paint.Style.STROKE
                 strokeWidth = 3.5f
                 strokeCap = Paint.Cap.ROUND
@@ -573,8 +590,8 @@ class WatchLiveNotificationManager(private val context: Context) {
 
         drawCenterGaugeOnCanvas(
             canvas = canvas,
+            designState = designState,
             percentChange = cardState.activeQuote.percentChange,
-            accentColor = accentColor,
             left = 16f,
             right = size - 16f,
             barTop = 64f,
@@ -587,8 +604,8 @@ class WatchLiveNotificationManager(private val context: Context) {
 
     private fun drawCenterGaugeOnCanvas(
         canvas: Canvas,
+        designState: PortfolioLiveNotificationDesign.NotificationDesignState,
         percentChange: Double,
-        accentColor: Int,
         left: Float,
         right: Float,
         barTop: Float,
@@ -601,12 +618,12 @@ class WatchLiveNotificationManager(private val context: Context) {
         val barCenterY = (barTop + barBottom) * 0.5f
 
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF202A3A.toInt()
+            color = PortfolioLiveNotificationDesign.COLOR_DARK_TRACK
             style = Paint.Style.FILL
         }
         canvas.drawRoundRect(RectF(left, barTop, right, barBottom), barHeight / 2f, barHeight / 2f, trackPaint)
 
-        // Subtle log-scale tick marks (±1%, ±5%, ±25%)
+        // Subtle tick marks (±1%, ±5%, ±25%)
         val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0x5594A3B8
             strokeWidth = 1.5f
@@ -618,19 +635,17 @@ class WatchLiveNotificationManager(private val context: Context) {
             canvas.drawLine(centerX + dx, barTop, centerX + dx, barBottom, tickPaint)
         }
 
-        val halfFraction = PortfolioLiveUpdateFormatter.logLinearHalfFraction(abs(percentChange)).toFloat()
-        val fillDistance = (width * 0.5f) * halfFraction
-        val trackerX = if (percentChange >= 0.0) {
-            (centerX + fillDistance).coerceAtMost(right)
-        } else {
-            (centerX - fillDistance).coerceAtLeast(left)
-        }
+        // Bipolar 50% origin calculation:
+        val progressRatio = (designState.progress / 1000f).coerceIn(0f, 1f)
+        val trackerX = (left + width * progressRatio).coerceIn(left, right)
 
-        if (fillDistance >= 1.5f) {
-            val fillLeft = if (percentChange >= 0.0) centerX else trackerX
-            val fillRight = if (percentChange >= 0.0) trackerX else centerX
+        val isPositive = designState.progress >= 500
+        val fillLeft = if (isPositive) centerX else trackerX
+        val fillRight = if (isPositive) trackerX else centerX
+
+        if (fillRight - fillLeft >= 1f) {
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = accentColor
+                color = designState.color
                 style = Paint.Style.FILL
             }
             canvas.drawRoundRect(
@@ -641,19 +656,39 @@ class WatchLiveNotificationManager(private val context: Context) {
             )
         }
 
-        // Center 100.0 baseline marker
+        // Midpoint 50% baseline balance checkpoint
         val centerTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFE2E8F0.toInt()
-            strokeWidth = 2.5f
+            color = PortfolioLiveNotificationDesign.COLOR_CHECKPOINT_WHITE
+            strokeWidth = 3f
         }
-        canvas.drawLine(centerX, barTop - 3f, centerX, barBottom + 3f, centerTickPaint)
+        canvas.drawLine(centerX, barTop - 4f, centerX, barBottom + 4f, centerTickPaint)
 
-        // Glowing tracker thumb on the gauge
-        val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentColor
+        // Dynamic High-Contrast Tracker Thumb Badge Riding on the Gauge
+        val thumbRadius = if (drawTickLabels) 13.5f else 9.5f
+        val thumbBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = designState.color
             style = Paint.Style.FILL
         }
-        canvas.drawCircle(trackerX, barCenterY, barHeight * 0.65f, thumbPaint)
+        canvas.drawCircle(trackerX, barCenterY, thumbRadius, thumbBgPaint)
+
+        val thumbBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            strokeWidth = if (drawTickLabels) 2.5f else 1.5f
+            style = Paint.Style.STROKE
+        }
+        canvas.drawCircle(trackerX, barCenterY, thumbRadius, thumbBorderPaint)
+
+        val thumbTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = if (drawTickLabels) 14f else 9f
+            textAlign = Paint.Align.CENTER
+        }
+        val fontMetrics = thumbTextPaint.fontMetrics
+        val textY = if (fontMetrics != null) {
+            barCenterY - (fontMetrics.ascent + fontMetrics.descent) / 2f
+        } else {
+            barCenterY
+        }
+        canvas.drawText(designState.trackerEmoji, trackerX, textY, thumbTextPaint)
 
         if (drawTickLabels) {
             val scalePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

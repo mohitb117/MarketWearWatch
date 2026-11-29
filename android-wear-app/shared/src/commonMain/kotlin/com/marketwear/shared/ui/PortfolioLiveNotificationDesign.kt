@@ -19,6 +19,21 @@ object PortfolioLiveNotificationDesign {
         val color: Int
     )
 
+    data class NotificationDesignState(
+        val progress: Int,
+        val color: Int,
+        val trackerEmoji: String,
+        val segments: List<SegmentSpec>
+    )
+
+    fun resolve(percentChange: Double): NotificationDesignState {
+        val progress = calculateProgress(percentChange)
+        val color = resolveColor(percentChange)
+        val emoji = resolveTrackerEmoji(percentChange)
+        val segments = buildSegments(progress, color)
+        return NotificationDesignState(progress, color, emoji, segments)
+    }
+
     fun calculateProgress(percentChange: Double): Int {
         val deltaUnits = round(percentChange * 10.0).toInt()
         return (MIDPOINT_POSITION + deltaUnits).coerceIn(0, MAX_POSITION)

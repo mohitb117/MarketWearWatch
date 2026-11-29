@@ -60,15 +60,18 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             "android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS"
 
         @DrawableRes
-        fun statusArrowIconRes(band: PortfolioMomentumBand): Int = when (band) {
-            PortfolioMomentumBand.FLAT -> R.drawable.ic_stat_arrow_flat
+        fun statusTrackerIconRes(band: PortfolioMomentumBand): Int = when (band) {
+            PortfolioMomentumBand.FLAT -> R.drawable.ic_stat_scales
             PortfolioMomentumBand.MILD_GAIN,
             PortfolioMomentumBand.MODERATE_GAIN,
-            PortfolioMomentumBand.STRONG_GAIN -> R.drawable.ic_stat_arrow_up
+            PortfolioMomentumBand.STRONG_GAIN -> R.drawable.ic_stat_rocket
             PortfolioMomentumBand.MILD_LOSS,
             PortfolioMomentumBand.MODERATE_LOSS,
-            PortfolioMomentumBand.STRONG_LOSS -> R.drawable.ic_stat_arrow_down
+            PortfolioMomentumBand.STRONG_LOSS -> R.drawable.ic_stat_ambulance
         }
+
+        @Deprecated("Use statusTrackerIconRes", ReplaceWith("statusTrackerIconRes(band)"))
+        fun statusArrowIconRes(band: PortfolioMomentumBand): Int = statusTrackerIconRes(band)
 
         fun resolveHighContrastChipColor(spec: PortfolioLiveUpdateSpec): Int {
             return PortfolioLiveNotificationDesign.resolveColor(spec.percentChange)
@@ -254,7 +257,7 @@ class PortfolioLiveNotificationManager(private val context: Context) {
         toggleExpansionIntent: PendingIntent?,
         toggleWeightModeIntent: PendingIntent?
     ): Notification {
-        val arrowIconRes = statusArrowIconRes(spec.momentumBand)
+        val trackerIconRes = statusTrackerIconRes(spec.momentumBand)
         val trackerEmoji = spec.trackerEmoji.ifBlank {
             PortfolioLiveNotificationDesign.resolveTrackerEmoji(spec.percentChange)
         }
@@ -310,7 +313,7 @@ class PortfolioLiveNotificationManager(private val context: Context) {
 
         // Pure native notification builder - Zero RemoteViews!
         val builder = Notification.Builder(context, CHANNEL_ID).apply {
-            setSmallIcon(arrowIconRes)
+            setSmallIcon(trackerIconRes)
             setContentTitle(titleText)
             setContentText(bodyText)
             setSubText(spec.subText)
@@ -331,7 +334,7 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             if (toggleExpansionIntent != null) {
                 addAction(
                     Notification.Action.Builder(
-                        Icon.createWithResource(context, arrowIconRes),
+                        Icon.createWithResource(context, trackerIconRes),
                         toggleLabel,
                         toggleExpansionIntent
                     ).build()
@@ -340,7 +343,7 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             if (toggleWeightModeIntent != null) {
                 addAction(
                     Notification.Action.Builder(
-                        Icon.createWithResource(context, arrowIconRes),
+                        Icon.createWithResource(context, trackerIconRes),
                         "Toggle Norm",
                         toggleWeightModeIntent
                     ).build()
@@ -387,7 +390,7 @@ class PortfolioLiveNotificationManager(private val context: Context) {
         toggleExpansionIntent: PendingIntent?,
         toggleWeightModeIntent: PendingIntent?
     ): Notification {
-        val arrowIconRes = statusArrowIconRes(spec.momentumBand)
+        val trackerIconRes = statusTrackerIconRes(spec.momentumBand)
         val trackerEmoji = spec.trackerEmoji.ifBlank {
             PortfolioLiveNotificationDesign.resolveTrackerEmoji(spec.percentChange)
         }
@@ -419,7 +422,7 @@ class PortfolioLiveNotificationManager(private val context: Context) {
 
         // Pure native NotificationCompat builder - Zero RemoteViews!
         val builder = NotificationCompat.Builder(context, CHANNEL_ID).apply {
-            setSmallIcon(arrowIconRes)
+            setSmallIcon(trackerIconRes)
             setContentTitle(titleText)
             setContentText(bodyText)
             setSubText(spec.subText)
@@ -438,7 +441,7 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             if (toggleExpansionIntent != null) {
                 addAction(
                     NotificationCompat.Action.Builder(
-                        arrowIconRes,
+                        trackerIconRes,
                         toggleLabel,
                         toggleExpansionIntent
                     ).build()
@@ -447,7 +450,7 @@ class PortfolioLiveNotificationManager(private val context: Context) {
             if (toggleWeightModeIntent != null) {
                 addAction(
                     NotificationCompat.Action.Builder(
-                        arrowIconRes,
+                        trackerIconRes,
                         "Toggle Norm",
                         toggleWeightModeIntent
                     ).build()

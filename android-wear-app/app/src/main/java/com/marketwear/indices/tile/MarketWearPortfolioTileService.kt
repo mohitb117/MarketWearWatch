@@ -21,6 +21,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.marketwear.indices.MainActivity
 import com.marketwear.indices.data.MarketRepository
 import com.marketwear.shared.model.PortfolioRegistry
+import com.marketwear.shared.ui.PortfolioLiveNotificationDesign
 import com.marketwear.shared.ui.PortfolioLiveUpdateFormatter
 import com.marketwear.shared.ui.TrendDirection
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +66,7 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
     private suspend fun buildTile(requestParams: RequestBuilders.TileRequest): TileBuilders.Tile {
         val dashboard = repository.dashboardFlow.value
         val cardState = dashboard.portfolioState
+        val designState = PortfolioLiveNotificationDesign.resolve(cardState.activeQuote.percentChange)
         val spx = dashboard.indices.firstOrNull { it.symbol == "SPX" || it.symbol == "^GSPC" }
         val ndx = dashboard.indices.firstOrNull { it.symbol == "NDX" || it.symbol == "^NDX" }
         val spxText = spx?.formattedPercent ?: "+0.00%"
@@ -72,10 +74,8 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
 
         val scoreText = cardState.activeQuote.formattedScore
         val deltaText = cardState.activeQuote.formattedPercent
-        val isPositive = cardState.trendDirection == TrendDirection.POSITIVE
-
-        val accentColor = if (isPositive) 0xFF00E676.toInt() else 0xFFFF3B30.toInt()
-        val pillBgColor = if (isPositive) 0xFF062A1B.toInt() else 0xFF2B0C11.toInt()
+        val accentColor = designState.color
+        val pillBgColor = (0x24000000 or (accentColor and 0x00FFFFFF)).toInt()
 
         val launchAction = ActionBuilders.LaunchAction.Builder()
             .setAndroidActivity(
@@ -99,9 +99,7 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
             )
             .build()
 
-        val arrowGlyph = if (isPositive) "↗" else "↘"
-
-        // Center Content: Large Score + Delta Chip + Subtext
+        // Center Content: Large Score + Delta Chip (with dynamic emoji) + Bipolar Progress Bar + Subtext
         val contentColumn = LayoutElementBuilders.Column.Builder()
             .setWidth(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
@@ -124,14 +122,14 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
                     .setText(scoreText)
                     .setFontStyle(
                         LayoutElementBuilders.FontStyle.Builder()
-                            .setSize(sp(32f))
+                            .setSize(sp(30f))
                             .setColor(argb(0xFFF1F5F9.toInt()))
                             .build()
                     )
                     .build()
             )
-            .addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(4f)).build())
-            // Trend Delta Pill
+            .addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(3f)).build())
+            // Trend Delta Pill with dynamic tracker emoji (🚀 / 🚑 / ⚖️)
             .addContent(
                 LayoutElementBuilders.Box.Builder()
                     .setModifiers(
@@ -158,11 +156,56 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
                     )
                     .addContent(
                         LayoutElementBuilders.Text.Builder()
-                            .setText("$arrowGlyph $deltaText")
+                            .setText("${designState.trackerEmoji} $deltaText")
                             .setFontStyle(
                                 LayoutElementBuilders.FontStyle.Builder()
                                     .setSize(sp(12f))
                                     .setColor(argb(accentColor))
+                                    .build()
+                            )
+                            .build()
+                    )
+                    .build()
+            )
+            .addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(4f)).build())
+            // 50% Origin Bipolar Progress Bar Track (with midpoint balance indicator)
+            .addContent(
+                LayoutElementBuilders.Box.Builder()
+                    .setWidth(dp(130f))
+                    .setHeight(dp(6f))
+                    .setModifiers(
+                        ModifiersBuilders.Modifiers.Builder()
+                            .setBackground(
+                                ModifiersBuilders.Background.Builder()
+                                    .setColor(argb(PortfolioLiveNotificationDesign.COLOR_DARK_TRACK))
+                                    .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(3f)).build())
+                                    .build()
+                            )
+                            .build()
+                    )
+                    .addContent(
+                        LayoutElementBuilders.Row.Builder()
+                            .setWidth(dp(130f))
+                            .setHeight(dp(6f))
+                            .addContent(
+                                LayoutElementBuilders.Spacer.Builder()
+                                    .setWidth(dp(if (designState.progress >= 500) 65f else (130f * (designState.progress / 1000f)).coerceAtLeast(0f)))
+                                    .build()
+                            )
+                            .addContent(
+                                LayoutElementBuilders.Box.Builder()
+                                    .setWidth(dp((130f * (kotlin.math.abs(designState.progress - 500) / 1000f)).coerceAtLeast(2f)))
+                                    .setHeight(dp(6f))
+                                    .setModifiers(
+                                        ModifiersBuilders.Modifiers.Builder()
+                                            .setBackground(
+                                                ModifiersBuilders.Background.Builder()
+                                                    .setColor(argb(accentColor))
+                                                    .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(3f)).build())
+                                                    .build()
+                                            )
+                                            .build()
+                                    )
                                     .build()
                             )
                             .build()

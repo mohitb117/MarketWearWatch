@@ -660,16 +660,16 @@ private fun LiveNotificationChip(
     spec: PortfolioLiveUpdateSpec,
     onClick: () -> Unit
 ) {
-    val arrowGlyph = when (spec.momentumBand) {
-        PortfolioMomentumBand.FLAT -> "→"
+    val trackerEmoji = when (spec.momentumBand) {
+        PortfolioMomentumBand.FLAT -> "⚖️"
         PortfolioMomentumBand.MILD_GAIN,
         PortfolioMomentumBand.MODERATE_GAIN,
-        PortfolioMomentumBand.STRONG_GAIN -> "↗"
+        PortfolioMomentumBand.STRONG_GAIN -> "🚀"
         PortfolioMomentumBand.MILD_LOSS,
         PortfolioMomentumBand.MODERATE_LOSS,
-        PortfolioMomentumBand.STRONG_LOSS -> "↘"
+        PortfolioMomentumBand.STRONG_LOSS -> "🚑"
     }
-    val activeChipLabel = "$arrowGlyph ${spec.shortCriticalText}"
+    val activeChipLabel = "$trackerEmoji ${spec.shortCriticalText}"
     val (bgColor, dotColor, textColor, label) = when (state) {
         LiveNotificationDeliveryState.PROMOTED_LIVE_UPDATE -> when (spec.momentumBand) {
             PortfolioMomentumBand.MILD_LOSS,
