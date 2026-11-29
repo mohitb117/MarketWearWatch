@@ -1213,7 +1213,7 @@ If you want the app automatically synchronized to your watch from the Play Store
 1. Open [Google Play Console](https://play.google.com/console).
 2. Create an application named **"MarketWear Complications"**.
 3. Under **Release > Testing > Internal testing**, create a new release and upload the generated \`app-release.aab\` or \`app-release.apk\`.
-4. Add your email address (\`mohitb117@gmail.com\`) to the Internal Testers list and accept the invitation link on your phone/browser.
+4. Add your email address (\`your.email@example.com\`) to the Internal Testers list and accept the invitation link on your phone/browser.
 5. On your Pixel Watch, open the **Google Play Store**, scroll down to **"Apps on your phone"** or **"Personal App Library"**, and tap **Install** next to MarketWear.
 
 ---

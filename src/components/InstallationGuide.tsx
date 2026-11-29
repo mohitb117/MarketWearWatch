@@ -228,7 +228,7 @@ git push -u origin main`}
                 How Wear OS Personal App Library Works
               </strong>
               <p className="text-neutral-300">
-                On Pixel Watch 4, the <strong>Google Play Store</strong> syncs apps linked to your Google Account (<code className="text-sky-300">mohitb117@gmail.com</code>). When you upload the app bundle (<code className="text-neutral-200">.aab</code>) to your private Google Play Console, Google Play instantly classifies it as part of your <strong>Personal Library</strong>. It will show up on your watch under <em>&quot;Apps on your phone&quot;</em> or <em>&quot;Manage apps &gt; Library&quot;</em> without ever going through public app store review!
+                On Pixel Watch 4, the <strong>Google Play Store</strong> syncs apps linked to your Google Account (<code className="text-sky-300">your-email@example.com</code>). When you upload the app bundle (<code className="text-neutral-200">.aab</code>) to your private Google Play Console, Google Play instantly classifies it as part of your <strong>Personal Library</strong>. It will show up on your watch under <em>&quot;Apps on your phone&quot;</em> or <em>&quot;Manage apps &gt; Library&quot;</em> without ever going through public app store review!
               </p>
             </div>
           </div>
@@ -379,7 +379,7 @@ git push -u origin main`}
                     </div>
                     <ol className="text-xs text-neutral-400 space-y-1.5 list-decimal list-inside leading-relaxed">
                       <li>In Google Play Console, go to <strong>Setup &gt; Internal app sharing</strong> (or search &quot;Internal app sharing&quot;).</li>
-                      <li>Under the <strong>Uploaders and testers</strong> tab, ensure your Google email (<code className="text-neutral-200">mohitb117@gmail.com</code>) is in the testers list.</li>
+                      <li>Under the <strong>Uploaders and testers</strong> tab, ensure your Google email (<code className="text-neutral-200">your.email@example.com</code>) is in the testers list.</li>
                       <li>Drop your generated <code className="text-sky-300">app-release.aab</code> into the upload box.</li>
                       <li>Copy the generated <strong>Share link</strong> and open it in Chrome on your phone or computer.</li>
                       <li>Click <strong>Install / Add to Library</strong> on the Google Play webpage.</li>
@@ -420,7 +420,7 @@ git push -u origin main`}
                       <li>Create an app in Google Play Console named <strong>MarketWear Complications</strong>.</li>
                       <li>Navigate to <strong>Release &gt; Testing &gt; Internal testing</strong>.</li>
                       <li>Click <strong>Create new release</strong> and upload your <code className="text-sky-300">app-release.aab</code> file.</li>
-                      <li>Go to the <strong>Testers</strong> tab, create an email list with <code className="text-neutral-200">mohitb117@gmail.com</code>, and check it.</li>
+                      <li>Go to the <strong>Testers</strong> tab, create an email list with <code className="text-neutral-200">your.email@example.com</code>, and check it.</li>
                       <li>Copy the <strong>Join on the web</strong> link, open it, and click <strong>Accept invite / Opt-in</strong>.</li>
                     </ol>
                   </div>
@@ -542,7 +542,7 @@ git push -u origin main`}
                 <strong>If the app does not appear immediately:</strong> Google Play sometimes takes 2–5 minutes to propagate library permissions. On your Pixel Watch, go to <strong>Settings &gt; Accounts &gt; Google &gt; Sync now</strong>.
               </p>
               <p>
-                <strong>Verify your account:</strong> Ensure your Pixel Watch is signed into the exact same Google Account (<code className="text-neutral-300">mohitb117@gmail.com</code>) used in Google Play Console.
+                <strong>Verify your account:</strong> Ensure your Pixel Watch is signed into the exact same Google Account (<code className="text-neutral-300">your.email@example.com</code>) used in Google Play Console.
               </p>
             </div>
           </div>
