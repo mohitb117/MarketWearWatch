@@ -2,6 +2,7 @@ import React from 'react';
 import { IndexQuote, toUnnormalizedPortfolioQuote } from '../data/marketData';
 import { SectorIcon } from './SectorIcon';
 import { RefreshCw } from 'lucide-react';
+import { PortfolioBipolarProgressGauge } from './PortfolioBipolarProgressGauge';
 
 interface MarketGlanceWidgetPreviewProps {
   quotes: IndexQuote[];
@@ -121,6 +122,14 @@ export const MarketGlanceWidgetPreview: React.FC<MarketGlanceWidgetPreviewProps>
                   <span>Raw (59.4%): {unnormalizedQuote.formattedScore}</span>
                   <span>{unnormalizedQuote.formattedPercent}</span>
                 </div>
+                {/* Consolidated Shared Bipolar Gauge */}
+                <PortfolioBipolarProgressGauge
+                  percentChange={portfolioQuote.percentChange}
+                  showScaleLabels={false}
+                  showThumbBadge={true}
+                  size="sm"
+                  className="py-1"
+                />
                 {renderWidgetSparklineSvg(
                   portfolioQuote.sparkline,
                   unnormalizedQuote.sparkline,

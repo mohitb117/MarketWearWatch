@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { IndexQuote } from '../data/marketData';
 import { RefreshCw, Monitor, X, Play, Pin, Sparkles, CheckCircle2 } from 'lucide-react';
+import { PortfolioBipolarProgressGauge, resolveBipolarProgress } from './PortfolioBipolarProgressGauge';
 
 interface MacDesktopPreviewProps {
   quotes: IndexQuote[];
@@ -159,6 +160,15 @@ export const MacDesktopPreview: React.FC<MacDesktopPreviewProps> = ({
                     </div>
                   </div>
 
+                  {/* Consolidated Bipolar Progress Gauge */}
+                  <PortfolioBipolarProgressGauge
+                    percentChange={pct}
+                    showScaleLabels={false}
+                    showThumbBadge={true}
+                    size="sm"
+                    className="my-1"
+                  />
+
                   {/* Sparkline in Drawer */}
                   <div className="h-11 w-full bg-neutral-950/80 rounded-xl p-1 border border-neutral-900">
                     <svg className="w-full h-full overflow-visible" viewBox={`0 0 ${chartW} ${chartH}`}>
@@ -239,16 +249,14 @@ export const MacDesktopPreview: React.FC<MacDesktopPreviewProps> = ({
                 </button>
               </div>
 
-              {/* Bipolar gauge simulation */}
-              <div className="mt-2 w-full h-1.5 bg-neutral-900 rounded-full overflow-hidden flex">
-                <div className="w-1/2 flex justify-end">
-                  {!isPositive && <div className="h-full bg-red-500 rounded-l-full" style={{ width: `${Math.min(100, Math.abs(pct) * 35)}%` }} />}
-                </div>
-                <div className="w-0.5 h-full bg-neutral-600" />
-                <div className="w-1/2 flex justify-start">
-                  {isPositive && <div className="h-full bg-emerald-500 rounded-r-full" style={{ width: `${Math.min(100, pct * 35)}%` }} />}
-                </div>
-              </div>
+              {/* Consolidated Shared Bipolar Gauge */}
+              <PortfolioBipolarProgressGauge
+                percentChange={pct}
+                showScaleLabels={false}
+                showThumbBadge={true}
+                size="sm"
+                className="mt-2.5 mb-1"
+              />
 
               {/* Intraday Sparkline */}
               <div className="mt-2.5 h-12 w-full bg-neutral-900/40 rounded-lg p-1 border border-neutral-900/60">
