@@ -18,5 +18,13 @@ if [[ -z "${JAVA_HOME:-}" && -d /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk
   export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 fi
 
-cd "$DIR"
+# Locate workspace directory containing gradlew
+WORK_DIR="$DIR"
+if [[ ! -f "$WORK_DIR/gradlew" ]]; then
+  if [[ -f "/Users/mohitb117/workspaces/MarketWearWatch/android-wear-app/gradlew" ]]; then
+    WORK_DIR="/Users/mohitb117/workspaces/MarketWearWatch/android-wear-app"
+  fi
+fi
+
+cd "$WORK_DIR"
 exec ./gradlew :desktop:runHeadlessBridge >/tmp/marketwear_headless_bridge.log 2>&1
