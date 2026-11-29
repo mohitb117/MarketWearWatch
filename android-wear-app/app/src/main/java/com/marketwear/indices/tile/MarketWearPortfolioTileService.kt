@@ -57,7 +57,14 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
                 val tile = buildTile(requestParams)
                 future.set(tile)
             } catch (e: Throwable) {
-                future.setException(e)
+                android.util.Log.e("MarketWearTile", "Error building primary tile layout", e)
+                try {
+                    val fallback = buildFallbackTile(requestParams)
+                    future.set(fallback)
+                } catch (fallbackError: Throwable) {
+                    android.util.Log.e("MarketWearTile", "Fallback tile layout also failed", fallbackError)
+                    future.setException(fallbackError)
+                }
             }
         }
         return future
@@ -66,7 +73,8 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
     private suspend fun buildTile(requestParams: RequestBuilders.TileRequest): TileBuilders.Tile {
         val dashboard = repository.dashboardFlow.value
         val cardState = dashboard.portfolioState
-        val designState = PortfolioLiveNotificationDesign.resolve(cardState.activeQuote.percentChange)
+        val percentChange = cardState.activeQuote.percentChange
+        val designState = PortfolioLiveNotificationDesign.resolve(percentChange)
         val spx = dashboard.indices.firstOrNull { it.symbol == "SPX" || it.symbol == "^GSPC" }
         val ndx = dashboard.indices.firstOrNull { it.symbol == "NDX" || it.symbol == "^NDX" }
         val spxText = spx?.formattedPercent ?: "+0.00%"
@@ -75,7 +83,14 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
         val scoreText = cardState.activeQuote.formattedScore
         val deltaText = cardState.activeQuote.formattedPercent
         val accentColor = designState.color
-        val pillBgColor = (0x24000000 or (accentColor and 0x00FFFFFF)).toInt()
+
+        val isPositive = percentChange >= 0.05
+        val isNegative = percentChange <= -0.05
+        val pillBgColor = when {
+            isPositive -> 0xFF062A1B.toInt()
+            isNegative -> 0xFF2B0C11.toInt()
+            else -> 0xFF1E293B.toInt()
+        }
 
         val launchAction = ActionBuilders.LaunchAction.Builder()
             .setAndroidActivity(
@@ -99,23 +114,27 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
             )
             .build()
 
-        // Center Content: Large Score + Delta Chip (with dynamic emoji) + Bipolar Progress Bar + Subtext
+        // 50% Origin Bipolar Progress Bar Calculations
+        val progress = designState.progress.coerceIn(0, 1000)
+        val barTotalWidth = 120f
+        val midpoint = barTotalWidth / 2f // 60f
+        val spacerWidth: Float
+        val fillWidth: Float
+
+        if (progress >= 500) {
+            spacerWidth = midpoint
+            val deltaFrac = (progress - 500) / 500f
+            fillWidth = (midpoint * deltaFrac).coerceIn(2f, midpoint)
+        } else {
+            val deltaFrac = (500 - progress) / 500f
+            fillWidth = (midpoint * deltaFrac).coerceIn(2f, midpoint)
+            spacerWidth = (midpoint - fillWidth).coerceAtLeast(0f)
+        }
+
+        // Center Content: Hero Score + Delta Chip (dynamic emoji) + Bipolar Progress Bar + Index Summary
         val contentColumn = LayoutElementBuilders.Column.Builder()
             .setWidth(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-            // Label / Header
-            .addContent(
-                LayoutElementBuilders.Text.Builder()
-                    .setText("MARKETWEAR · 37/37")
-                    .setFontStyle(
-                        LayoutElementBuilders.FontStyle.Builder()
-                            .setSize(sp(10f))
-                            .setColor(argb(0xFF8B9BB4.toInt()))
-                            .build()
-                    )
-                    .build()
-            )
-            .addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(4f)).build())
             // Big Tabular Hero Score
             .addContent(
                 LayoutElementBuilders.Text.Builder()
@@ -128,7 +147,12 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
                     )
                     .build()
             )
-            .addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(3f)).build())
+            .addContent(
+                LayoutElementBuilders.Spacer.Builder()
+                    .setWidth(dp(1f))
+                    .setHeight(dp(3f))
+                    .build()
+            )
             // Trend Delta Pill with dynamic tracker emoji (🚀 / 🚑 / ⚖️)
             .addContent(
                 LayoutElementBuilders.Box.Builder()
@@ -167,11 +191,16 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
                     )
                     .build()
             )
-            .addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(4f)).build())
-            // 50% Origin Bipolar Progress Bar Track (with midpoint balance indicator)
+            .addContent(
+                LayoutElementBuilders.Spacer.Builder()
+                    .setWidth(dp(1f))
+                    .setHeight(dp(4f))
+                    .build()
+            )
+            // 50% Origin Bipolar Progress Bar Track
             .addContent(
                 LayoutElementBuilders.Box.Builder()
-                    .setWidth(dp(130f))
+                    .setWidth(dp(barTotalWidth))
                     .setHeight(dp(6f))
                     .setModifiers(
                         ModifiersBuilders.Modifiers.Builder()
@@ -185,16 +214,17 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
                     )
                     .addContent(
                         LayoutElementBuilders.Row.Builder()
-                            .setWidth(dp(130f))
+                            .setWidth(dp(barTotalWidth))
                             .setHeight(dp(6f))
                             .addContent(
                                 LayoutElementBuilders.Spacer.Builder()
-                                    .setWidth(dp(if (designState.progress >= 500) 65f else (130f * (designState.progress / 1000f)).coerceAtLeast(0f)))
+                                    .setWidth(dp(spacerWidth))
+                                    .setHeight(dp(6f))
                                     .build()
                             )
                             .addContent(
                                 LayoutElementBuilders.Box.Builder()
-                                    .setWidth(dp((130f * (kotlin.math.abs(designState.progress - 500) / 1000f)).coerceAtLeast(2f)))
+                                    .setWidth(dp(fillWidth))
                                     .setHeight(dp(6f))
                                     .setModifiers(
                                         ModifiersBuilders.Modifiers.Builder()
@@ -212,7 +242,12 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
                     )
                     .build()
             )
-            .addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(4f)).build())
+            .addContent(
+                LayoutElementBuilders.Spacer.Builder()
+                    .setWidth(dp(1f))
+                    .setHeight(dp(4f))
+                    .build()
+            )
             // Secondary Range / Index Summary
             .addContent(
                 LayoutElementBuilders.Text.Builder()
@@ -235,7 +270,7 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
         val layout = PrimaryLayout.Builder(deviceParams)
             .setPrimaryLabelTextContent(
                 LayoutElementBuilders.Text.Builder()
-                    .setText("Portfolio Score")
+                    .setText("MARKETWEAR · 37/37")
                     .setFontStyle(
                         LayoutElementBuilders.FontStyle.Builder()
                             .setSize(sp(11f))
@@ -274,6 +309,103 @@ class MarketWearPortfolioTileService : TileService(), KoinComponent {
             .setResourcesVersion(RESOURCES_VERSION)
             .setTileTimeline(timeline)
             .setFreshnessIntervalMillis(60_000L) // 1-minute freshness interval
+            .build()
+    }
+
+    private fun buildFallbackTile(requestParams: RequestBuilders.TileRequest): TileBuilders.Tile {
+        val launchAction = ActionBuilders.LaunchAction.Builder()
+            .setAndroidActivity(
+                ActionBuilders.AndroidActivity.Builder()
+                    .setPackageName(packageName)
+                    .setClassName(MainActivity::class.java.name)
+                    .build()
+            )
+            .build()
+
+        val tileClickable = ModifiersBuilders.Clickable.Builder()
+            .setOnClick(launchAction)
+            .build()
+
+        val rootModifier = ModifiersBuilders.Modifiers.Builder()
+            .setClickable(tileClickable)
+            .setBackground(
+                ModifiersBuilders.Background.Builder()
+                    .setColor(argb(0xFF06090E.toInt()))
+                    .build()
+            )
+            .build()
+
+        val deviceParams = requestParams.deviceConfiguration ?: androidx.wear.protolayout.DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(225)
+            .setScreenHeightDp(225)
+            .build()
+
+        val content = LayoutElementBuilders.Column.Builder()
+            .setWidth(expand())
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .addContent(
+                LayoutElementBuilders.Text.Builder()
+                    .setText("100.00")
+                    .setFontStyle(
+                        LayoutElementBuilders.FontStyle.Builder()
+                            .setSize(sp(30f))
+                            .setColor(argb(0xFFF1F5F9.toInt()))
+                            .build()
+                    )
+                    .build()
+            )
+            .addContent(
+                LayoutElementBuilders.Spacer.Builder().setWidth(dp(1f)).setHeight(dp(4f)).build()
+            )
+            .addContent(
+                LayoutElementBuilders.Text.Builder()
+                    .setText("⚖️ +0.00%")
+                    .setFontStyle(
+                        LayoutElementBuilders.FontStyle.Builder()
+                            .setSize(sp(12f))
+                            .setColor(argb(0xFF00E676.toInt()))
+                            .build()
+                    )
+                    .build()
+            )
+            .build()
+
+        val layout = PrimaryLayout.Builder(deviceParams)
+            .setPrimaryLabelTextContent(
+                LayoutElementBuilders.Text.Builder()
+                    .setText("MarketWear")
+                    .setFontStyle(
+                        LayoutElementBuilders.FontStyle.Builder()
+                            .setSize(sp(11f))
+                            .setColor(argb(0xFF38BDF8.toInt()))
+                            .build()
+                    )
+                    .build()
+            )
+            .setContent(content)
+            .setPrimaryChipContent(
+                CompactChip.Builder(this, "Open App", tileClickable, deviceParams).build()
+            )
+            .build()
+
+        val rootBox = LayoutElementBuilders.Box.Builder()
+            .setWidth(expand())
+            .setHeight(expand())
+            .setModifiers(rootModifier)
+            .addContent(layout)
+            .build()
+
+        val timelineEntry = TimelineBuilders.TimelineEntry.Builder()
+            .setLayout(
+                LayoutElementBuilders.Layout.Builder()
+                    .setRoot(rootBox)
+                    .build()
+            )
+            .build()
+
+        return TileBuilders.Tile.Builder()
+            .setResourcesVersion(RESOURCES_VERSION)
+            .setTileTimeline(TimelineBuilders.Timeline.Builder().addTimelineEntry(timelineEntry).build())
             .build()
     }
 
