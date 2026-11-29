@@ -94,7 +94,7 @@ tasks.register("generateCliLauncher") {
             fi
 
             JAVACMD="${'$'}{JAVA_HOME:+${'$'}JAVA_HOME/bin/}java"
-            exec "${'$'}JAVACMD" -cp "${'$'}DIR/lib/*" com.marketwear.desktop.MainKt --tui "${'$'}@"
+            exec "${'$'}JAVACMD" -cp "${'$'}DIR/lib/*:${'$'}DIR/lib" com.marketwear.desktop.MainKt --tui "${'$'}@"
             """.trimIndent() + "\n"
         )
         launcherFile.setExecutable(true)
@@ -115,7 +115,7 @@ tasks.register<Tar>("packageCliDistribution") {
     val runtimeClasspath = configurations.getByName("desktopRuntimeClasspath")
 
     into("marketwear-cli-1.0.0") {
-        from(desktopCompilation.output.allOutputs) {
+        from(tasks.named("desktopJar")) {
             into("lib")
         }
         from(runtimeClasspath) {
