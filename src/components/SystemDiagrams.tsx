@@ -34,7 +34,7 @@ const DIAGRAMS: DiagramSpec[] = [
 
     subgraph PhoneModalities ["Phone Presentation Modalities (Passive Observers)"]
         PhoneUI["Phone App Dashboard\\n(MobileMarketStore MVI)"]
-        LiveNotif["Android 16 Live Activity / Lock Screen\\n(PortfolioLiveNotificationManager)"]
+        LiveNotif["Android 16+ Live Activity & Shade\\n(PortfolioLiveNotificationManager · Pure ProgressStyle)"]
         GlanceWidget["Android Glance Home Screen Widget\\n(MarketGlanceWidget)"]
         DataLayerTx["DataClient Sync to Watch\\n(WearDataSyncManager)"]
 
@@ -99,7 +99,7 @@ const DIAGRAMS: DiagramSpec[] = [
         PhoneHub["PhoneMarketSyncHub (Reactive Coordinator)"]
         WorkMgr["MobileSyncWorker (30m + Off-Hours 6h Gate)"]
         GlanceWidget["Jetpack Glance AppWidget (KoinComponent)"]
-        LiveNotifMgr["PortfolioLiveNotificationManager (Live Activity)"]
+        LiveNotifMgr["PortfolioLiveNotificationManager (Pure ProgressStyle · Zero RemoteViews)"]
         WearSyncMgr["WearDataSyncManager (Non-Urgent DataClient)"]
 
         WorkMgr -->|isUsMarketWindowActive?| SharedClient
@@ -158,7 +158,7 @@ const DIAGRAMS: DiagramSpec[] = [
     code: `flowchart LR
     subgraph SharedCore [":shared KMP Core (commonMain / androidMain / iosMain / desktopMain / jsMain)"]
         DomainModels["IndexQuote, MarketRegistry & PortfolioRegistry (37 Holdings)"]
-        UiShapes["PortfolioUiState, MarketUiStateBuilder & Enums"]
+        UiShapes["PortfolioUiState, PortfolioLiveNotificationDesign & Enums"]
         SharedClient["SharedMarketClient (Mutex Coalescing, Semaphore(6), 2h Portfolio Throttle)"]
         SyncProtocol["WearConstants & isUsMarketWindowActive()"]
         SharedDI["sharedModule & initKoin() (Koin 4.0.0)"]
@@ -300,6 +300,58 @@ const DIAGRAMS: DiagramSpec[] = [
         DashFlow -->|direct read| GlanceWidget
         DashFlow -->|observe| PhoneUI
         PhoneHub -->|direct state| PhoneNotif
+    end`,
+  },
+  {
+    id: 'live-notification-architecture',
+    title: 'Unified Live Notification (Pure ProgressStyle & Bipolar Gauge)',
+    subtitle: 'Zero RemoteViews architecture with 50% origin bipolar mapping, striking neon colors (#00E676 / #FF1744), midpoint balance checkpoint, and dynamic tracker thumb icons.',
+    badge: 'Live Notification',
+    code: `flowchart TD
+    subgraph SharedSpec [":shared Specification (PortfolioLiveNotificationDesign)"]
+        RawQuote["Portfolio IndexQuote (Score & Change%)"]
+        Calc["calculateProgress(pct)\\n500 + round(pct * 10)"]
+        ColorResolve["resolveColor(pct)\\n>+0.05%: #00E676 (Neon Green)\\n<-0.05%: #FF1744 (Neon Red)\\nElse: #E2E8F0 (Silver)"]
+        EmojiResolve["resolveTrackerEmoji(pct)\\n>+0.05%: 🚀 (Rocket)\\n<-0.05%: 🚑 (Ambulance)\\nElse: ⚖️ (Scales)"]
+        SegmentBuilder["buildSegments(progress, color)\\n3-Part Model with Midpoint Checkpoint"]
+        
+        RawQuote --> Calc
+        RawQuote --> ColorResolve
+        RawQuote --> EmojiResolve
+        Calc --> SegmentBuilder
+        ColorResolve --> SegmentBuilder
+    end
+
+    subgraph MobileIconFactory [":mobile PortfolioTrackerIconFactory"]
+        IconCanvas["96x96 ARGB_8888 Canvas\\nCircular Color Fill + 5f White Stroke Ring"]
+        EmojiDraw["Draw Emoji Centered via FontMetrics"]
+        IconCompat["Icon.createWithBitmap()"]
+        
+        ColorResolve --> IconCanvas
+        EmojiResolve --> EmojiDraw
+        IconCanvas --> EmojiDraw --> IconCompat
+    end
+
+    subgraph NotificationManager [":mobile PortfolioLiveNotificationManager (Zero RemoteViews)"]
+        Builder["Notification.Builder(context, CHANNEL_ID)\\ncontentView = null · bigContentView = null"]
+        ProgressStyle["Notification.ProgressStyle()\\n.setProgress(progress)\\n.setProgressTrackerIcon(trackerIcon)\\n.setProgressPoints(Point(500, WHITE))"]
+        AddSegments["spec.segments.forEach { addProgressSegment(it) }"]
+        SamsungExtras["Bundle Extras Contract\\nandroid.ongoingActivityNoti.progressSegments\\nprogressSegments.icon · progressSegments.progressColor"]
+        
+        Builder --> ProgressStyle
+        SegmentBuilder --> AddSegments
+        IconCompat --> ProgressStyle
+        AddSegments --> ProgressStyle
+        ProgressStyle --> Builder
+        SamsungExtras --> Builder
+    end
+
+    subgraph SystemSurfaces ["Target System Presentation Surfaces"]
+        Android16["Android 16+ Live Activity & Shade\\n(Native System Ongoing Card)"]
+        OneUI7["Samsung One UI 7 Ongoing Activity\\n(Native OngoingSeekBarCreator)"]
+        
+        Builder --> Android16
+        Builder --> OneUI7
     end`,
   },
 ];

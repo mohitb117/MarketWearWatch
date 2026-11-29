@@ -89,6 +89,39 @@ flowchart TD
 
 ---
 
+## Android Live Notifications: Unified ProgressStyle & Dynamic Bipolar Gauge
+
+MarketWear unifies the persistent Android Live Notification across Android 16+ and Samsung One UI 7 using native `Notification.ProgressStyle` with **zero RemoteViews** (`contentView = null`, `bigContentView = null`, `headsUpContentView = null`).
+
+```mermaid
+flowchart LR
+    Design[":shared PortfolioLiveNotificationDesign\n(50% Origin Bipolar Mapping)"] --> Segments["3-Part Segment Model\n(0..500 Slate, 500..Progress Fill, Progress..1000 Slate)"]
+    Design --> Thumbs["PortfolioTrackerIconFactory\n(High-Contrast 96x96 Thumb Icon)"]
+    
+    Segments --> ProgressStyle["Notification.ProgressStyle\n.setProgress(progress)\n.setProgressPoints(Point(500))\n.addProgressSegment()"]
+    Thumbs --> ProgressStyle
+    
+    ProgressStyle --> AndroidSystem["Native Android 16+ System Shade\n& Lock Screen Live Update"]
+    ProgressStyle --> SamsungContract["Samsung One UI 7 Ongoing Activity\n(android.ongoingActivityNoti.progressSegments)"]
+```
+
+### Key Technical Characteristics:
+1. **Zero RemoteViews Invariant**: Completely eliminates custom XML layouts (`notification_portfolio_live_*.xml`) and `DecoratedCustomViewStyle()`. Avoids IPC serialization overhead, layout clipping, and cross-OEM style desynchronization.
+2. **50% Origin Bipolar Gauge**:
+   - The progress range is normalized to $0 \dots 1000$, with $500$ representing the $100.00$ baseline score ($0.0\%$ change).
+   - Positive gains extend to the right of the midpoint in **striking neon green** (`#00E676`), e.g., $+1.15\% \implies 512$ ($51.2\%$), $+5.0\% \implies 550$ ($55.0\%$).
+   - Negative losses extend to the left of the midpoint in **vivid neon red** (`#FF1744`), e.g., $-5.0\% \implies 450$ ($45.0\%$).
+   - A midpoint balance checkpoint is pinned at position $500$ via `Notification.ProgressStyle.Point(500).setColor(WHITE)`.
+3. **Dynamic Progress Tracker Icons**:
+   - `🚀` (Rocket) for positive portfolio momentum ($> +0.05\%$)
+   - `🚑` (Ambulance) for negative portfolio pullbacks ($< -0.05\%$)
+   - `⚖️` (Scales) for flat / neutral baseline balance ($-0.05\% \dots +0.05\%$)
+   - Built via `PortfolioTrackerIconFactory` as a 96×96 circular badge with vibrant background fill and a clean white 5px outline ring, riding directly on the progress seek bar thumb.
+4. **Samsung One UI 7 Ongoing Activity Contract**: Automatically bridges the progress segments, dynamic icon, and progress color into `android.ongoingActivityNoti.progressSegments`, rendering the native `OngoingSeekBarCreator` layout without falling back to the standard blue bar.
+5. **Verified On-Device**: Verified on Samsung Galaxy Z Fold6 (`SM-F956U1`) — [view shade_system_verified.png](android-wear-app/docs/superpowers/evidence/shade_system_verified.png).
+
+---
+
 ## End-to-End System Architecture
 
 MarketWear employs a clean, 5-module KMP architecture (`:shared`, `:shared-ui`, `:mobile`, `:app`, and `:desktop`), sharing domain models, enum state machines, network coalescing/caching, Dark Mode design tokens, and Compose Multiplatform UI components across all targets.
