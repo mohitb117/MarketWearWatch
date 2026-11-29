@@ -115,6 +115,16 @@ private fun startIslandBridgeServer(viewModel: DesktopMarketViewModel): Pair<Cor
 }
 
 fun main(args: Array<String>) {
+    if (args.contains("--version")) {
+        println("MarketWear 1.0.0 (KMP macOS Desktop & Terminal UI)")
+        return
+    }
+
+    if (args.contains("--tui") || args.contains("--tui-snapshot") || args.contains("--smoke-test")) {
+        com.marketwear.desktop.tui.TerminalInteractiveRunner.run(args)
+        return
+    }
+
     if (args.contains("--headless") || System.getenv("MARKETWEAR_HEADLESS") == "1") {
         println("Starting MarketWear Headless KMP Bridge Server...")
         val viewModel = DesktopMarketViewModel(mainContext = Dispatchers.Default)
