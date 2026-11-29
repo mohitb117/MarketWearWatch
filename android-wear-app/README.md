@@ -101,11 +101,18 @@ flowchart TD
 - **Exit & Control Suite**: Red exit `✕` buttons in notch header and MenuBar popover, inline `Quit` chips, and right-click context menu (`Quit`, `Toggle Pin`, `Sync Live Data`).
 - **Dock Integration**: Custom Retina `AppIcon.icns` matching the mobile app artwork, persistent dock pinning, and `applicationShouldHandleReopen` support.
 
-### 3. macOS Native Floating Desktop Widget & WidgetKit
+### 3. macOS Native Floating Desktop Widget, WidgetKit & Homebrew Tap
+- **Homebrew Tap Distribution (`mohitb117/marketwear`)**:
+  ```bash
+  brew tap mohitb117/marketwear
+  brew install --cask marketwear-island   # macOS App & Desktop Widgets
+  brew install marketwear                # Interactive Terminal UI (CLI)
+  ```
 - **Floating Obsidian Desktop Widget**: A native, draggable desktop widget that floats on your macOS wallpaper. Features live portfolio score, bipolar log gauge, interactive sparkline chart, top index pills, and manual `SYNC` button. Toggled via `DESK` / `+DESK` pill or `Desk Widget` chip.
 - **Zero-Dependency Local Execution**: Operates without requiring Apple Developer signing certificates or `chronod` approval, updating every second from the KMP loopback bridge daemon.
 - **Sandboxed WidgetKit Extension**: Includes `MarketWearDesktopWidget.appex` configured for macOS Notification Center and system widget gallery with matching `CFBundleVersion` (1.0) and full app container linkage.
 - **Zero-Latency Offline Updates**: Sandboxed reads from `/tmp/marketwear_island_state.json` ensure instant rendering on reboot or offline states.
+- **Interactive Terminal UI (`marketwear` / `./gradlew :desktop:runTui`)**: A standalone ANSI truecolor console dashboard featuring real-time Unicode sparklines (` ▂▃▅▆▇`), 50%-centered bipolar gauge with dynamic tracker emojis (`🚀`, `🚑`, `⚖️`), and interactive key controls (`w` to toggle mode, `r` to refresh, `q` to quit).
 
 ### 4. Unified Android Live Notifications (Pure ProgressStyle, Zero RemoteViews)
 - **Zero RemoteViews Invariant**: Completely eliminates legacy XML layouts (`notification_portfolio_live_*.xml`) in favor of native `Notification.ProgressStyle`. Guarantees identical, glitch-free system rendering across Android 16+ and Samsung One UI 7.
