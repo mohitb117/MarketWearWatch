@@ -70,6 +70,7 @@ class Marketwear < Formula
 
   def install
     libexec.install Dir["*"]
+    chmod 0755, "#{libexec}/bin/marketwear"
     bin.install_symlink "#{libexec}/bin/marketwear"
   end
 
