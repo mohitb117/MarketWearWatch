@@ -250,6 +250,48 @@ flowchart LR
 
 ---
 
+## macOS Desktop, Widgets & Terminal UI (Homebrew Tap)
+
+MarketWear provides native macOS distribution via its official Homebrew Tap (`mohitb117/marketwear`):
+
+```bash
+# Tap the official repository
+brew tap mohitb117/marketwear
+
+# 1. Install macOS App & Desktop Widgets (Cask)
+brew install --cask marketwear-island
+
+# 2. Install the Kotlin Multiplatform Terminal UI (CLI)
+brew install marketwear
+```
+
+### 1. macOS Dynamic Notch & Desktop Widgets (`marketwear-island`)
+- **Dynamic Notch Island**: Floats directly beneath MacBook Pro notch with compact, minimal, and expanded views.
+- **Desktop & Notification Center Widgets**: Bundles `MarketWearDesktopWidget.appex` (WidgetKit) supporting Small, Medium, and Lock Screen/Accessory widgets on macOS Sonoma & Sequoia.
+- **Embedded KMP Daemon**: Transparently communicates with background state engine via `http://127.0.0.1:49172/state`.
+
+### 2. Interactive Terminal UI (`marketwear` / `./gradlew :desktop:runTui`)
+A retro-modern terminal dashboard designed with the Obsidian Terminal aesthetic:
+- **50%-Origin Bipolar Gauge**: Normalized 100.0 baseline with dynamic tracker emojis (`🚀` for gain, `🚑` for loss, `⚖️` for flat) riding the bar.
+- **Unicode Sparklines**: High-resolution ` ▂▃▅▆▇` rendering.
+- **Interactive Controls**: `w` toggles weight mode, `r` triggers live refresh, `b`/`p` switch simulation scenarios, `q` exits.
+
+```text
+ ╔══════════════════════════════════════════════════════════════════════════════╗
+ ║ MARKETWEAR PORTFOLIO TERMINAL                       [LIVE: 127.0.0.1:49172] ║
+ ╚══════════════════════════════════════════════════════════════════════════════╝
+
+  PORTFOLIO SCORE                                   MODE: NORMALIZED_100
+  100.84  🚀 +0.84 (+0.84%)                    Raw: 100.50 (+0.50%)
+  Range: 99.94 – 100.84                         Holdings: 37/37 active
+
+  BIPOLAR FLUCTUATION GAUGE
+  -25%       -5%      -1%        100.0         +1%      +5%      +25%
+  [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░|🚀░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]
+```
+
+---
+
 ## Kotlin Multiplatform (KMP) & Koin 4.0.0 DI
 
 MarketWear uses **Koin 4.0.0** for pure-Kotlin dependency injection across `:shared`, `:mobile`, and `:app`—with zero annotation-processing/KSP overhead and full Kotlin/Native iOS compatibility:
