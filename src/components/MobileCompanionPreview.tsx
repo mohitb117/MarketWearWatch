@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { IndexQuote, toUnnormalizedPortfolioQuote } from '../data/marketData';
 import { SectorIcon } from './SectorIcon';
 import { RefreshCw, Watch, Bell, CheckCircle2, ShieldCheck, Sparkles, TrendingUp } from 'lucide-react';
+import { PortfolioBipolarProgressGauge, resolveBipolarProgress } from './PortfolioBipolarProgressGauge';
 
 interface MobileCompanionPreviewProps {
   quotes: IndexQuote[];
@@ -182,11 +183,7 @@ export const MobileCompanionPreview: React.FC<MobileCompanionPreviewProps> = ({
               {/* Authentic One UI 7 / Android 16 Notification Card */}
               {(() => {
                 const effectivePct = mockChangePct !== null ? mockChangePct : portfolioQuote ? portfolioQuote.percentChange : 1.15;
-                const clampedProgress = Math.max(0, Math.min(1000, Math.round(500 + effectivePct * 10)));
-                const isGain = effectivePct > 0.05;
-                const isLoss = effectivePct < -0.05;
-                const accentColor = isGain ? '#00E676' : isLoss ? '#FF1744' : '#E2E8F0';
-                const trackerEmoji = isGain ? '🚀' : isLoss ? '🚑' : '⚖️';
+                const { progress, accentColor, trackerEmoji } = resolveBipolarProgress(effectivePct);
                 const formattedSign = effectivePct > 0 ? '+' : '';
 
                 return (
@@ -211,56 +208,14 @@ export const MobileCompanionPreview: React.FC<MobileCompanionPreviewProps> = ({
                       </div>
                     </div>
 
-                    {/* Bipolar Dynamic Seek Bar */}
+                    {/* Consolidated Shared Bipolar Dynamic Progress Bar */}
                     <div className="pt-2 pb-1">
-                      <div className="w-full h-2.5 bg-slate-700/80 rounded-full relative overflow-visible shadow-inner">
-                        {/* Midpoint Balance Tick (50% origin) */}
-                        <div
-                          className="absolute left-1/2 -top-1 w-1 h-4.5 bg-white rounded-full z-10 shadow-sm"
-                          style={{ transform: 'translateX(-50%)' }}
-                          title="50% Balance Origin"
-                        />
-
-                        {/* Active Progress Segment Fill */}
-                        {clampedProgress >= 500 ? (
-                          <div
-                            className="absolute top-0 h-full rounded-r-full transition-all duration-300"
-                            style={{
-                              left: '50%',
-                              width: `${(clampedProgress - 500) / 10}%`,
-                              backgroundColor: '#00E676',
-                            }}
-                          />
-                        ) : (
-                          <div
-                            className="absolute top-0 h-full rounded-l-full transition-all duration-300"
-                            style={{
-                              left: `${clampedProgress / 10}%`,
-                              width: `${(500 - clampedProgress) / 10}%`,
-                              backgroundColor: '#FF1744',
-                            }}
-                          />
-                        )}
-
-                        {/* Dynamic Tracker Thumb Icon Riding on Seek Bar */}
-                        <div
-                          className="absolute top-1/2 w-7 h-7 rounded-full border-2 border-white flex items-center justify-center text-xs shadow-lg transition-all duration-300 select-none z-20"
-                          style={{
-                            left: `${clampedProgress / 10}%`,
-                            transform: 'translate(-50%, -50%)',
-                            backgroundColor: accentColor,
-                          }}
-                        >
-                          <span>{trackerEmoji}</span>
-                        </div>
-                      </div>
-
-                      {/* Scale Labels */}
-                      <div className="flex items-center justify-between text-[9px] font-mono text-neutral-400 mt-2.5">
-                        <span>40% (-10%)</span>
-                        <span className="text-white font-bold">50% Balance (⚖️ 100.0)</span>
-                        <span>60% (+10%)</span>
-                      </div>
+                      <PortfolioBipolarProgressGauge
+                        percentChange={effectivePct}
+                        showScaleLabels={true}
+                        showThumbBadge={true}
+                        size="md"
+                      />
                     </div>
 
                     {/* Technical Contract Specs */}

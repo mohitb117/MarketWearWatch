@@ -157,7 +157,7 @@ private fun Compact2x2WidgetView(
     val isPositive = portfolio.trendDirection == TrendDirection.POSITIVE
     val signalColor = if (isPositive) WidgetObsidianTokens.Positive else WidgetObsidianTokens.Negative
     val pillBg = if (isPositive) WidgetObsidianTokens.PositiveContainer else WidgetObsidianTokens.NegativeContainer
-    val arrow = arrowGlyphFor(spec.momentumBand)
+    val trackerEmoji = trackerEmojiFor(spec.momentumBand)
     val shortModeBadge = when (portfolio.weightMode) {
         PortfolioWeightMode.NORMALIZED_100 -> "100%"
         PortfolioWeightMode.RAW_PORTFOLIO -> "${portfolio.activeRawWeightPercent}%"
@@ -235,7 +235,7 @@ private fun Compact2x2WidgetView(
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = "$arrow ${spec.shortCriticalText}",
+                    text = "$trackerEmoji ${spec.shortCriticalText}",
                     style = TextStyle(
                         color = ColorProvider(signalColor),
                         fontSize = 10.sp,
@@ -351,7 +351,7 @@ private fun PortfolioHeroGlanceCard(
     val isPositive = portfolio.trendDirection == TrendDirection.POSITIVE
     val signalColor = if (isPositive) WidgetObsidianTokens.Positive else WidgetObsidianTokens.Negative
     val pillBg = if (isPositive) WidgetObsidianTokens.PositiveContainer else WidgetObsidianTokens.NegativeContainer
-    val arrow = arrowGlyphFor(spec.momentumBand)
+    val trackerEmoji = trackerEmojiFor(spec.momentumBand)
     val telemetryBitmap = remember(portfolio) {
         renderPortfolioTelemetryBitmap(portfolio = portfolio, widthPx = 560, heightPx = 128)
     }
@@ -418,7 +418,7 @@ private fun PortfolioHeroGlanceCard(
                     .padding(horizontal = 7.dp, vertical = 3.dp)
             ) {
                 Text(
-                    text = "$arrow ${portfolio.activeQuote.formattedChange} (${portfolio.activeQuote.formattedPercent})",
+                    text = "$trackerEmoji ${portfolio.activeQuote.formattedChange} (${portfolio.activeQuote.formattedPercent})",
                     style = TextStyle(
                         color = ColorProvider(signalColor),
                         fontSize = 10.sp,
@@ -582,14 +582,14 @@ private fun IndexRowCard(quote: IndexQuote) {
     }
 }
 
-private fun arrowGlyphFor(band: PortfolioMomentumBand): String = when (band) {
-    PortfolioMomentumBand.FLAT -> "→"
+private fun trackerEmojiFor(band: PortfolioMomentumBand): String = when (band) {
+    PortfolioMomentumBand.FLAT -> "⚖️"
     PortfolioMomentumBand.MILD_GAIN,
     PortfolioMomentumBand.MODERATE_GAIN,
-    PortfolioMomentumBand.STRONG_GAIN -> "↗"
+    PortfolioMomentumBand.STRONG_GAIN -> "🚀"
     PortfolioMomentumBand.MILD_LOSS,
     PortfolioMomentumBand.MODERATE_LOSS,
-    PortfolioMomentumBand.STRONG_LOSS -> "↘"
+    PortfolioMomentumBand.STRONG_LOSS -> "🚑"
 }
 
 /**

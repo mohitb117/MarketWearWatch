@@ -246,14 +246,14 @@ fun LiveUpdateNotificationPreviewCard(
     }
     var isPreviewExpanded by rememberSaveable { mutableStateOf(initialExpanded) }
     val accentColor = Color(spec.accentArgb)
-    val arrowGlyph = when (spec.momentumBand) {
-        PortfolioMomentumBand.FLAT -> "→"
+    val trackerEmoji = when (spec.momentumBand) {
+        PortfolioMomentumBand.FLAT -> "⚖️"
         PortfolioMomentumBand.MILD_GAIN,
         PortfolioMomentumBand.MODERATE_GAIN,
-        PortfolioMomentumBand.STRONG_GAIN -> "↗"
+        PortfolioMomentumBand.STRONG_GAIN -> "🚀"
         PortfolioMomentumBand.MILD_LOSS,
         PortfolioMomentumBand.MODERATE_LOSS,
-        PortfolioMomentumBand.STRONG_LOSS -> "↘"
+        PortfolioMomentumBand.STRONG_LOSS -> "🚑"
     }
 
     Card(
@@ -301,7 +301,7 @@ fun LiveUpdateNotificationPreviewCard(
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = arrowGlyph,
+                            text = trackerEmoji,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
                             color = Color(0xFF06130D)
