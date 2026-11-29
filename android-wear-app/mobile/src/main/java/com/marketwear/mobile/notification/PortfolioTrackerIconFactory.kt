@@ -16,11 +16,15 @@ object PortfolioTrackerIconFactory {
         emoji: String,
         color: Int,
         size: Int = 96,
-        bitmapFactory: (Int, Int, Bitmap.Config) -> Bitmap = { w, h, cfg -> Bitmap.createBitmap(w, h, cfg) },
-        canvasFactory: (Bitmap) -> Canvas = { bmp -> Canvas(bmp) }
-    ): Bitmap {
-        val bitmap = bitmapFactory(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = canvasFactory(bitmap)
+        bitmapFactory: (Int, Int, Bitmap.Config) -> Bitmap? = { w, h, cfg ->
+            runCatching { Bitmap.createBitmap(w, h, cfg) }.getOrNull()
+        },
+        canvasFactory: (Bitmap) -> Canvas? = { bmp ->
+            runCatching { Canvas(bmp) }.getOrNull()
+        }
+    ): Bitmap? {
+        val bitmap = bitmapFactory(size, size, Bitmap.Config.ARGB_8888) ?: return null
+        val canvas = canvasFactory(bitmap) ?: return bitmap
 
         // Circular background filled with accent color
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -57,11 +61,17 @@ object PortfolioTrackerIconFactory {
         emoji: String,
         color: Int,
         size: Int = 96,
-        bitmapFactory: (Int, Int, Bitmap.Config) -> Bitmap = { w, h, cfg -> Bitmap.createBitmap(w, h, cfg) },
-        canvasFactory: (Bitmap) -> Canvas = { bmp -> Canvas(bmp) },
-        iconFactory: (Bitmap) -> Icon = { bmp -> Icon.createWithBitmap(bmp) }
-    ): Icon {
-        val bitmap = createTrackerBitmap(emoji, color, size, bitmapFactory, canvasFactory)
+        bitmapFactory: (Int, Int, Bitmap.Config) -> Bitmap? = { w, h, cfg ->
+            runCatching { Bitmap.createBitmap(w, h, cfg) }.getOrNull()
+        },
+        canvasFactory: (Bitmap) -> Canvas? = { bmp ->
+            runCatching { Canvas(bmp) }.getOrNull()
+        },
+        iconFactory: (Bitmap) -> Icon? = { bmp ->
+            runCatching { Icon.createWithBitmap(bmp) }.getOrNull()
+        }
+    ): Icon? {
+        val bitmap = createTrackerBitmap(emoji, color, size, bitmapFactory, canvasFactory) ?: return null
         return iconFactory(bitmap)
     }
 }
