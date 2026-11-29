@@ -107,6 +107,16 @@ flowchart TD
 - **Sandboxed WidgetKit Extension**: Includes `MarketWearDesktopWidget.appex` configured for macOS Notification Center and system widget gallery with matching `CFBundleVersion` (1.0) and full app container linkage.
 - **Zero-Latency Offline Updates**: Sandboxed reads from `/tmp/marketwear_island_state.json` ensure instant rendering on reboot or offline states.
 
+### 4. Unified Android Live Notifications (Pure ProgressStyle, Zero RemoteViews)
+- **Zero RemoteViews Invariant**: Completely eliminates legacy XML layouts (`notification_portfolio_live_*.xml`) in favor of native `Notification.ProgressStyle`. Guarantees identical, glitch-free system rendering across Android 16+ and Samsung One UI 7.
+- **50% Origin Bipolar Progress Gauge**: Progress is mapped across $0 \dots 1000$ with $500$ representing the 100.00 baseline origin. Positive gains extend right in striking neon green (`#00E676`), while negative losses extend left in vivid neon red (`#FF1744`), anchored by a 50% midpoint balance checkpoint.
+- **Dynamic Tracker Thumb Icons**: Custom circular thumb badge created via `PortfolioTrackerIconFactory` featuring white outline ring and dynamic emoji:
+  - `🚀` (Rocket) for positive momentum ($> +0.05\%$)
+  - `🚑` (Ambulance) for negative pullbacks ($< -0.05\%$)
+  - `⚖️` (Scales) for flat neutral balance
+- **Samsung One UI 7 Ongoing Activity Contract**: Bundles `android.ongoingActivityNoti.progressSegments`, `progressSegments.icon`, and `progressSegments.progressColor` to drive the native One UI ongoing seek bar without blue fallback.
+- **Verified on Hardware**: Verified via dumpsys (`contentView = null`) and live screenshot on Samsung Galaxy Z Fold6 (`SM-F956U1`) — see `docs/superpowers/evidence/shade_system_verified.png`.
+
 ---
 
 ## 🚀 Quickstart & Run Guides
