@@ -1,6 +1,6 @@
 cask "marketwear-island" do
   version "1.0.0"
-  sha256 "5bfcd4226fde8a567ae7295e5113f38db276d2be53b0ec1be6a69ab350678cc7"
+  sha256 "1c5f486a52c559c38bb1691e8078006c9878a4098511fdce56baddb94d225ac2"
 
   url "https://github.com/mohitb117/MarketWearWatch/releases/download/v#{version}/MarketWearIsland-v#{version}.zip"
   name "MarketWear Island"

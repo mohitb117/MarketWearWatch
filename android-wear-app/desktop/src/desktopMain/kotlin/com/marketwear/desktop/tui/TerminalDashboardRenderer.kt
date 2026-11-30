@@ -1,23 +1,25 @@
 package com.marketwear.desktop.tui
 
 import com.marketwear.shared.ui.MarketDashboardState
+import com.marketwear.shared.ui.PortfolioLiveUpdateFormatter
 import com.marketwear.shared.ui.PortfolioLiveUpdateSpec
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 object TerminalDashboardRenderer {
 
-    // ANSI Color Escape Sequences
+    // Standard ANSI and 256-color escape sequences for universal terminal compatibility
     const val RESET = "\u001b[0m"
     const val BOLD = "\u001b[1m"
     const val DIM = "\u001b[2m"
 
-    const val FG_GREEN = "\u001b[38;2;0;230;118m"      // #00E676 (Positive)
-    const val FG_RED = "\u001b[38;2;255;23;68m"        // #FF1744 (Negative)
-    const val FG_CYAN = "\u001b[38;2;56;189;248m"      // #38BDF8 (Primary Accent)
-    const val FG_MUTED = "\u001b[38;2;148;163;184m"    // #94A3B8 (Slate / Secondary)
-    const val FG_WHITE = "\u001b[38;2;241;245;249m"    // #F1F5F9 (Text High Contrast)
-    const val FG_AMBER = "\u001b[38;2;251;191;36m"     // #FBBF24 (Warning / Flat)
-    const val FG_TRACK = "\u001b[38;2;36;48;64m"       // Muted dark track
+    const val FG_GREEN = "\u001b[38;5;82m"       // Neon Green (Positive)
+    const val FG_RED = "\u001b[38;5;196m"       // Neon Red (Negative)
+    const val FG_CYAN = "\u001b[38;5;81m"       // Cyan Accent
+    const val FG_MUTED = "\u001b[38;5;245m"     // Slate Muted
+    const val FG_WHITE = "\u001b[38;5;255m"     // Crisp White
+    const val FG_TRACK = "\u001b[38;5;239m"     // Visible Gray Track Line
+    const val FG_TICK = "\u001b[38;5;244m"      // Milestone Tick
 
     private val SPARK_CHARS = charArrayOf(' ', '▂', '▃', '▄', '▅', '▆', '▇', '█')
 
@@ -33,7 +35,6 @@ object TerminalDashboardRenderer {
         val max = values.maxOrNull() ?: 1.0
         val span = max - min
 
-        // Resample values to requested width
         val resampled = if (values.size == width) {
             values
         } else {
@@ -62,22 +63,43 @@ object TerminalDashboardRenderer {
 
     /**
      * Renders a 50%-origin bipolar fluctuation gauge in ANSI console characters
-     * with center baseline tick and dynamic tracker emoji thumb riding the bar.
+     * with center baseline tick, log-linear progress bar fill, and dynamic tracker emoji thumb.
      */
     fun renderBipolarGauge(spec: PortfolioLiveUpdateSpec, width: Int): String {
-        val innerW = (width - 2).coerceAtLeast(10)
-        val maxP = spec.maxProgress.coerceAtLeast(1).toDouble()
-        val baseRatio = (spec.baselinePoint.toDouble() / maxP).coerceIn(0.0, 1.0)
-        val progRatio = (spec.progress.toDouble() / maxP).coerceIn(0.0, 1.0)
+        val innerW = (width - 2).coerceAtLeast(20)
+        val midIdx = innerW / 2
+        val halfW = midIdx.coerceAtLeast(5)
 
-        val midIdx = (innerW * baseRatio).roundToInt().coerceIn(0, innerW - 1)
-        val trackIdx = (innerW * progRatio).roundToInt().coerceIn(0, innerW - 1)
+        val pct = spec.percentChange
+        val absPct = abs(pct)
+        val halfFraction = PortfolioLiveUpdateFormatter.logLinearHalfFraction(absPct)
+        val wingUnits = (halfW * halfFraction).roundToInt().coerceIn(0, halfW)
+
+        val trackIdx = if (pct >= 0) {
+            (midIdx + wingUnits).coerceIn(midIdx, innerW - 1)
+        } else {
+            (midIdx - wingUnits).coerceIn(0, midIdx)
+        }
 
         val emoji = when {
-            spec.progress > spec.baselinePoint + 5 -> "🚀"
-            spec.progress < spec.baselinePoint - 5 -> "🚑"
+            pct > 0.05 -> "🚀"
+            pct < -0.05 -> "🚑"
             else -> "⚖️"
         }
+
+        // Milestone tick positions at ±1%, ±5%, ±25%
+        val tick1Frac = PortfolioLiveUpdateFormatter.logLinearHalfFraction(1.0)
+        val tick5Frac = PortfolioLiveUpdateFormatter.logLinearHalfFraction(5.0)
+        val tick25Frac = PortfolioLiveUpdateFormatter.logLinearHalfFraction(25.0)
+
+        val tickIndices = setOf(
+            (midIdx - halfW * tick25Frac).roundToInt(),
+            (midIdx - halfW * tick5Frac).roundToInt(),
+            (midIdx - halfW * tick1Frac).roundToInt(),
+            (midIdx + halfW * tick1Frac).roundToInt(),
+            (midIdx + halfW * tick5Frac).roundToInt(),
+            (midIdx + halfW * tick25Frac).roundToInt()
+        )
 
         val sb = StringBuilder()
         sb.append(FG_MUTED).append("[").append(RESET)
@@ -87,17 +109,20 @@ object TerminalDashboardRenderer {
                 i == trackIdx -> {
                     sb.append(emoji)
                 }
-                trackIdx > midIdx && i in (midIdx + 1)..trackIdx -> {
+                trackIdx > midIdx && i in (midIdx + 1) until trackIdx -> {
                     sb.append(FG_GREEN).append("█").append(RESET)
                 }
-                trackIdx < midIdx && i in trackIdx until midIdx -> {
+                trackIdx < midIdx && i in (trackIdx + 1) until midIdx -> {
                     sb.append(FG_RED).append("█").append(RESET)
                 }
                 i == midIdx -> {
                     sb.append(BOLD).append(FG_WHITE).append("|").append(RESET)
                 }
+                i in tickIndices -> {
+                    sb.append(FG_TICK).append("┼").append(RESET)
+                }
                 else -> {
-                    sb.append(FG_TRACK).append("░").append(RESET)
+                    sb.append(FG_TRACK).append("─").append(RESET)
                 }
             }
         }
@@ -166,7 +191,7 @@ object TerminalDashboardRenderer {
         val gaugeW = (width - 6).coerceAtLeast(30)
 
         // Scale tick annotations (-25%   -5%   -1%   100.0   +1%   +5%   +25%)
-        val scaleLabels = "-25%       -5%      -1%        100.0         +1%      +5%      +25%"
+        val scaleLabels = " -25%       -5%      -1%        100.0         +1%      +5%      +25%"
         sb.append("  ").append(DIM).append(FG_MUTED).append(scaleLabels).append(RESET).append("\n")
         sb.append("  ").append(renderBipolarGauge(spec, gaugeW)).append("\n\n")
 
@@ -178,7 +203,7 @@ object TerminalDashboardRenderer {
 
         // 5. Market Benchmarks Table
         sb.append("  ").append(BOLD).append(FG_MUTED).append("MARKET BENCHMARKS").append(RESET).append("\n")
-        sb.append("  ").append(FG_TRACK).append("┌──────────────┬──────────────┬──────────────┬──────────────┐").append(RESET).append("\n")
+        sb.append("  ").append(FG_MUTED).append("┌──────────────┬──────────────┬──────────────┬──────────────┐").append(RESET).append("\n")
 
         val b1 = state.indices.getOrNull(0)
         val b2 = state.indices.getOrNull(1)
@@ -190,10 +215,10 @@ object TerminalDashboardRenderer {
         val name3 = (b3?.name ?: "TECH XLK").take(12).padEnd(12)
         val name4 = (b4?.name ?: "ENERGY XLE").take(12).padEnd(12)
 
-        sb.append("  ").append(FG_TRACK).append("│ ").append(FG_WHITE).append(name1).append(FG_TRACK).append(" │ ")
-        sb.append(FG_WHITE).append(name2).append(FG_TRACK).append(" │ ")
-        sb.append(FG_WHITE).append(name3).append(FG_TRACK).append(" │ ")
-        sb.append(FG_WHITE).append(name4).append(FG_TRACK).append(" │").append(RESET).append("\n")
+        sb.append("  ").append(FG_MUTED).append("│ ").append(FG_WHITE).append(name1).append(FG_MUTED).append(" │ ")
+        sb.append(FG_WHITE).append(name2).append(FG_MUTED).append(" │ ")
+        sb.append(FG_WHITE).append(name3).append(FG_MUTED).append(" │ ")
+        sb.append(FG_WHITE).append(name4).append(FG_MUTED).append(" │").append(RESET).append("\n")
 
         fun fmtPrice(p: Double?) = if (p != null) String.format("%.2f", p).take(12).padEnd(12) else "---".padEnd(12)
         fun fmtDelta(pct: Double?): String {
@@ -213,27 +238,28 @@ object TerminalDashboardRenderer {
         val p3 = fmtPrice(b3?.price)
         val p4 = fmtPrice(b4?.price)
 
-        sb.append("  ").append(FG_TRACK).append("│ ").append(FG_MUTED).append(p1).append(FG_TRACK).append(" │ ")
-        sb.append(FG_MUTED).append(p2).append(FG_TRACK).append(" │ ")
-        sb.append(FG_MUTED).append(p3).append(FG_TRACK).append(" │ ")
-        sb.append(FG_MUTED).append(p4).append(FG_TRACK).append(" │").append(RESET).append("\n")
+        sb.append("  ").append(FG_MUTED).append("│ ").append(FG_MUTED).append(p1).append(FG_MUTED).append(" │ ")
+        sb.append(FG_MUTED).append(p2).append(FG_MUTED).append(" │ ")
+        sb.append(FG_MUTED).append(p3).append(FG_MUTED).append(" │ ")
+        sb.append(FG_MUTED).append(p4).append(FG_MUTED).append(" │").append(RESET).append("\n")
 
         val d1 = fmtDelta(b1?.percentChange)
         val d2 = fmtDelta(b2?.percentChange)
         val d3 = fmtDelta(b3?.percentChange)
         val d4 = fmtDelta(b4?.percentChange)
 
-        sb.append("  ").append(FG_TRACK).append("│ ").append(d1).append(FG_TRACK).append(" │ ")
-        sb.append(d2).append(FG_TRACK).append(" │ ")
-        sb.append(d3).append(FG_TRACK).append(" │ ")
-        sb.append(d4).append(FG_TRACK).append(" │").append(RESET).append("\n")
+        sb.append("  ").append(FG_MUTED).append("│ ").append(d1).append(FG_MUTED).append(" │ ")
+        sb.append(d2).append(FG_MUTED).append(" │ ")
+        sb.append(d3).append(FG_MUTED).append(" │ ")
+        sb.append(d4).append(FG_MUTED).append(" │").append(RESET).append("\n")
 
-        sb.append("  ").append(FG_TRACK).append("└──────────────┴──────────────┴──────────────┴──────────────┘").append(RESET).append("\n\n")
+        sb.append("  ").append(FG_MUTED).append("└──────────────┴──────────────┴──────────────┴──────────────┘").append(RESET).append("\n\n")
 
         // 6. Interactive Controls Footer
         sb.append("  ").append(BOLD).append(FG_CYAN).append("KEYS: ").append(RESET)
         sb.append(FG_WHITE).append("[w]").append(RESET).append(FG_MUTED).append(" Toggle Weight Mode  ").append(RESET)
         sb.append(FG_WHITE).append("[r]").append(RESET).append(FG_MUTED).append(" Refresh  ").append(RESET)
+        sb.append(FG_WHITE).append("[b/p]").append(RESET).append(FG_MUTED).append(" Bull/Bear Scenarios  ").append(RESET)
         sb.append(FG_WHITE).append("[q]").append(RESET).append(FG_MUTED).append(" Quit").append(RESET)
 
         return sb.toString()
