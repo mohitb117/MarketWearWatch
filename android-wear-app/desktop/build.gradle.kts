@@ -20,6 +20,8 @@ kotlin {
             implementation("org.jetbrains.compose.desktop:desktop-jvm-macos-arm64:1.10.0")
             implementation("org.jetbrains.compose.ui:ui-tooling-preview:1.12.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.8.1")
+            implementation("com.github.ajalt.mordant:mordant:3.1.0")
+            implementation("com.github.ajalt.mordant:mordant-coroutines:3.1.0")
         }
 
         getByName("desktopTest").dependencies {
