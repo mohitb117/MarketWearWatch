@@ -1,4 +1,5 @@
 import React from 'react';
+import { clampProgressUnits, classifySentimentCode } from '../utils/bipolarGaugeMath';
 
 export interface PortfolioBipolarProgressGaugeProps {
   percentChange: number;
@@ -10,9 +11,10 @@ export interface PortfolioBipolarProgressGaugeProps {
 
 export function resolveBipolarProgress(percentChange: number) {
   const deltaUnits = Math.round(percentChange * 10);
-  const progress = Math.max(0, Math.min(1000, 500 + deltaUnits));
-  const isPositive = percentChange > 0.05;
-  const isNegative = percentChange < -0.05;
+  const progress = clampProgressUnits(deltaUnits);
+  const sentiment = classifySentimentCode(Math.round(percentChange * 100));
+  const isPositive = sentiment === 1;
+  const isNegative = sentiment === -1;
 
   const accentColor = isPositive ? '#00E676' : isNegative ? '#FF1744' : '#E2E8F0';
   const trackerEmoji = isPositive ? '🚀' : isNegative ? '🚑' : '⚖️';
