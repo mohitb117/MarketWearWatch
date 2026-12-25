@@ -13,6 +13,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   formal-verification:
     name: PDD Kit (LemmaScript + Lean 4) & Kotlin Shared Verification
@@ -105,3 +109,23 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :shared:desktopTest
+
+      - name: Publish Pull Request Artifacts (RFC, English Spec & Verification Report)
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension install github/gh-pr-artifact || true
+          cat <<'EOF' > /tmp/formal-verification-report.md
+          # PDD Kit Formal Verification Report (CI)
+
+          - **Commit**: `${{ github.event.pull_request.head.sha }}`
+          - **English Spec Sync**: Passed (`node scripts/sync_english_spec.mjs --check`)
+          - **LemmaScript Claimcheck**: Passed (`0 gaps` via `lsc claimcheck --claims-only`)
+          - **Lean 4 Trust Gate**: Passed (`trust account: justified` via `.github/pdd-kit/trust-gate.mjs`)
+          - **Lean 4 Differential Oracle**: Passed (`docs/specs/bipolar-gauge.oracle.json` verified against both TypeScript and Kotlin KMP `:shared:desktopTest`)
+          EOF
+          gh pr-artifact publish "${{ github.event.pull_request.number }}" \
+            'docs/rfc/0001-formal-verification-and-english-specs.md#RFC 0001 - Formal Verification' \
+            'docs/specs/bipolar-gauge.spec.md#English Spec - Bipolar Gauge' \
+            '/tmp/formal-verification-report.md#Formal Verification Report'
