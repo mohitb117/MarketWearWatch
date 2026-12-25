@@ -79,14 +79,15 @@ jobs:
             console.log("Semantic claimcheck confirmed:", s);
           '
 
-      - name: Run PDD Kit Formal Verification Trust Gate (Lean 4)
+      - name: Run PDD Kit Formal Verification Trust Gate & Lean 4 Oracle Check
         run: |
           export PATH="$HOME/.local/bin:$HOME/.pdd-kit/bin:$HOME/.pdd-kit/tools/lean/4.34.0/bin:$HOME/.pdd-kit/tools/lemmascript/0.6.19/node_modules/.bin:$PATH"
           node .github/pdd-kit/trust-gate.mjs lemmascript --audit .github/pdd-kit/PddKitAudit.lean src/utils/bipolarGaugeMath.ts src/utils/bipolarGaugeMath.test.ts
+          lake env lean --run scripts/lean_oracle.lean | diff -u docs/specs/bipolar-gauge.oracle.json -
 
-      - name: Run TypeScript SPOT Tests & Web Build
+      - name: Run TypeScript SPOT & Lean 4 Oracle Differential Tests & Web Build
         run: |
-          node --test src/utils/bipolarGaugeMath.test.ts
+          node --test src/utils/bipolarGaugeMath.test.ts src/utils/bipolarGaugeMath.oracle.test.ts
           npm install --legacy-peer-deps
           npm run build
 
