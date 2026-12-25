@@ -11,4 +11,6 @@ coverage/
 .idea/
 local.properties
 build/
+.lake/
+.pdd-kit/
 

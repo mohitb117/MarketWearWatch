@@ -162,7 +162,7 @@ object PortfolioLiveUpdateFormatter {
 
             pct > 0.0 -> {
                 val deltaUnits = round(pct * 10.0).toInt().coerceIn(1, MIDPOINT)
-                progress = (MIDPOINT + deltaUnits).coerceIn(MIDPOINT + 1, MAX_PROGRESS)
+                progress = BipolarGaugeMath.clampProgressUnits(deltaUnits)
                 trendDirection = TrendDirection.POSITIVE
                 momentumBand = when {
                     intensity >= 0.65f -> PortfolioMomentumBand.STRONG_GAIN
@@ -185,7 +185,7 @@ object PortfolioLiveUpdateFormatter {
 
             else -> {
                 val deltaUnits = round(absPct * 10.0).toInt().coerceIn(1, MIDPOINT)
-                progress = (MIDPOINT - deltaUnits).coerceIn(0, MIDPOINT - 1)
+                progress = BipolarGaugeMath.clampProgressUnits(-deltaUnits)
                 trendDirection = TrendDirection.NEGATIVE
                 momentumBand = when {
                     intensity >= 0.65f -> PortfolioMomentumBand.STRONG_LOSS

@@ -1,0 +1,106 @@
+name: Formal Verification E2E (PDD Kit)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  formal-verification:
+    name: PDD Kit (LemmaScript + Lean 4) & Kotlin Shared Verification
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cache PDD Kit & Lean tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pdd-kit/tools
+            .lake
+          key: ${{ runner.os }}-pdd-kit-lemmascript-${{ hashFiles('.github/pdd-kit/lemmascript-lock.json', 'lean-toolchain') }}
+
+      - name: Install PDD Kit & LemmaScript toolchain
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/githubnext/pdd-kit/main/scripts/install.sh | bash -s -- --minimal
+          export PATH="$HOME/.local/bin:$HOME/.pdd-kit/bin:$PATH"
+          pdd-kit tool lemmascript install
+          pdd-kit tool lemmascript trust-gate --check
+
+      - name: Verify English Engineering Spec -> Lean 4 & Kotlin Sync
+        run: |
+          export PATH="$HOME/.local/bin:$HOME/.pdd-kit/bin:$HOME/.pdd-kit/tools/lemmascript/0.6.19/node_modules/.bin:$PATH"
+          node scripts/sync_english_spec.mjs --check
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const out = execFileSync("lsc", ["claimcheck", "src/utils/bipolarGaugeMath.ts", "--claims-only"], { encoding: "utf8" });
+            const parsed = JSON.parse(out);
+            if (!Array.isArray(parsed.gaps) || parsed.gaps.length > 0) {
+              console.error("English contract gaps found:", parsed.gaps);
+              process.exit(1);
+            }
+            console.log("lsc claimcheck --claims-only: 0 gaps across", parsed.claims.length, "claims.");
+          '
+
+      - name: Run Optional Semantic Claimcheck (when ANTHROPIC_API_KEY secret is set)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "${ANTHROPIC_API_KEY:-}" ]; then
+            echo "ANTHROPIC_API_KEY not configured; skipping LLM semantic claimcheck (deterministic English-to-Lean spec sync & --claims-only already passed)."
+            exit 0
+          fi
+          export PATH="$HOME/.local/bin:$HOME/.pdd-kit/bin:$HOME/.pdd-kit/tools/lemmascript/0.6.19/node_modules/.bin:$PATH"
+          lsc claimcheck src/utils/bipolarGaugeMath.ts --out .pdd-kit/claimcheck
+          node -e '
+            const fs = require("node:fs");
+            const report = JSON.parse(fs.readFileSync(".pdd-kit/claimcheck/bipolarGaugeMath.guarantees.json", "utf8"));
+            const s = report.summary;
+            if (s.disputed !== 0 || s.gaps !== 0 || s.contracts !== s.confirmed + s.disputed) {
+              console.error("Semantic claimcheck failed:", s);
+              process.exit(1);
+            }
+            console.log("Semantic claimcheck confirmed:", s);
+          '
+
+      - name: Run PDD Kit Formal Verification Trust Gate (Lean 4)
+        run: |
+          export PATH="$HOME/.local/bin:$HOME/.pdd-kit/bin:$HOME/.pdd-kit/tools/lean/4.34.0/bin:$HOME/.pdd-kit/tools/lemmascript/0.6.19/node_modules/.bin:$PATH"
+          node .github/pdd-kit/trust-gate.mjs lemmascript --audit .github/pdd-kit/PddKitAudit.lean src/utils/bipolarGaugeMath.ts src/utils/bipolarGaugeMath.test.ts
+
+      - name: Run TypeScript SPOT Tests & Web Build
+        run: |
+          node --test src/utils/bipolarGaugeMath.test.ts
+          npm install --legacy-peer-deps
+          npm run build
+
+      - name: Set up JDK 21 for Kotlin Shared Module
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify Kotlin Shared Module (BipolarGaugeMath & PortfolioLiveUpdateFormatter)
+        working-directory: android-wear-app
+        run: |
+          chmod +x gradlew
+          ./gradlew :shared:desktopTest
