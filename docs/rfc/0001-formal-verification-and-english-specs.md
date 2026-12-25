@@ -29,6 +29,21 @@ any change to business logic that violates an invariant or leaves the RFC/proofs
 
 ## 3. Architecture & Update Lifecycle
 
+```mermaid
+flowchart LR
+    spec["English Spec (bipolar-gauge.spec.md)"] --> sync["sync_english_spec.mjs"]
+    sync --> ts["TypeScript + //@ ensures (bipolarGaugeMath.ts)"]
+    sync --> rfc["RFC 0001 Auto-Synced Section"]
+    ts --> lsc["LemmaScript (lsc) + Lean 4 Proofs"]
+    lsc --> gate["Trust Gate & Axiom Audit"]
+    lsc --> oracle["Lean 4 Oracle (bipolar-gauge.oracle.json)"]
+    oracle --> tsTest["TypeScript Oracle Test"]
+    oracle --> ktTest["Kotlin KMP Oracle Test (BipolarGaugeMath.kt)"]
+    gate --> pr["GitHub PR Artifacts"]
+    tsTest --> pr
+    ktTest --> pr
+```
+
 When modifying verified business logic:
 1. Update the English specification in `docs/specs/bipolar-gauge.spec.md`.
 2. Update the TypeScript implementation (`src/utils/bipolarGaugeMath.ts`) and Kotlin KMP implementation (`android-wear-app/shared/src/commonMain/kotlin/com/marketwear/shared/ui/BipolarGaugeMath.kt`).

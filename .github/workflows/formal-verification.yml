@@ -124,6 +124,32 @@ jobs:
           - **LemmaScript Claimcheck**: Passed (`0 gaps` via `lsc claimcheck --claims-only`)
           - **Lean 4 Trust Gate**: Passed (`trust account: justified` via `.github/pdd-kit/trust-gate.mjs`)
           - **Lean 4 Differential Oracle**: Passed (`docs/specs/bipolar-gauge.oracle.json` verified against both TypeScript and Kotlin KMP `:shared:desktopTest`)
+
+          ## Verification Pipeline
+
+          ```mermaid
+          flowchart LR
+              eng["English Spec"] --> sync["Spec & RFC Sync"]
+              sync --> lsc["LemmaScript + Lean 4"]
+              lsc --> audit["Trust Gate & Axiom Audit"]
+              lsc --> oracle["Lean 4 Differential Oracle"]
+              oracle --> ts["TypeScript Tests"]
+              oracle --> kt["Kotlin KMP (:shared:desktopTest)"]
+          ```
+
+          ## Verified Decision Boundaries
+
+          ```mermaid
+          flowchart TD
+              in["deltaUnits / deltaBps"] --> clamp{"clampProgressUnits(deltaUnits)"}
+              clamp -- "deltaUnits <= -500" --> c0["0 (Left Saturation)"]
+              clamp -- "-500 < deltaUnits < 500" --> cmid["500 + deltaUnits"]
+              clamp -- "deltaUnits >= 500" --> c1000["1000 (Right Saturation)"]
+              in --> sent{"classifySentimentCode(deltaBps)"}
+              sent -- "deltaBps < -5" --> bear["-1 (Bearish)"]
+              sent -- "-5 <= deltaBps <= 5" --> neut["0 (Neutral)"]
+              sent -- "deltaBps > 5" --> bull["+1 (Bullish)"]
+          ```
           EOF
           gh pr-artifact publish "${{ github.event.pull_request.number }}" \
             'docs/rfc/0001-formal-verification-and-english-specs.md#RFC 0001 - Formal Verification' \
