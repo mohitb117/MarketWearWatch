@@ -6,6 +6,7 @@ import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import com.marketwear.shared.model.IndexQuote
 import com.marketwear.shared.model.MarketRegistry
+import com.marketwear.shared.model.PortfolioCumulativePerformance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
@@ -21,6 +22,9 @@ interface MarketStore : Store<MarketStore.Intent, MarketStore.State, MarketStore
         data class ExternalQuotesUpdated(val quotes: List<IndexQuote>) : Intent
         data class ExternalDisabledHoldingsUpdated(val disabledHoldingIds: Set<String>) : Intent
         data class ExternalCustomWeightsUpdated(val customWeights: Map<String, Double>) : Intent
+        data class ExternalCumulativePerformanceUpdated(
+            val cumulativePerformance: PortfolioCumulativePerformance
+        ) : Intent
     }
 
     data class State(
@@ -28,12 +32,14 @@ interface MarketStore : Store<MarketStore.Intent, MarketStore.State, MarketStore
         val weightMode: PortfolioWeightMode = PortfolioWeightMode.NORMALIZED_100,
         val disabledHoldingIds: Set<String> = emptySet(),
         val customWeights: Map<String, Double> = emptyMap(),
+        val cumulativePerformance: PortfolioCumulativePerformance = PortfolioCumulativePerformance(),
         val refreshState: RefreshState = RefreshState.IDLE,
         val dashboard: MarketDashboardState = MarketUiStateBuilder.buildDashboardState(
             quotes = emptyList(),
             weightMode = PortfolioWeightMode.NORMALIZED_100,
             disabledHoldingIds = emptySet(),
-            customWeights = emptyMap()
+            customWeights = emptyMap(),
+            cumulativePerformance = PortfolioCumulativePerformance()
         ),
         val errorMessage: String? = null
     )
@@ -53,6 +59,9 @@ class MarketStoreFactory(
     private sealed interface Message {
         data class QuotesChanged(val quotes: List<IndexQuote>) : Message
         data class WeightModeChanged(val mode: PortfolioWeightMode) : Message
+        data class CumulativePerformanceChanged(
+            val cumulativePerformance: PortfolioCumulativePerformance
+        ) : Message
         data class PortfolioConfigChanged(
             val disabledHoldingIds: Set<String>,
             val customWeights: Map<String, Double>,
@@ -151,6 +160,9 @@ class MarketStoreFactory(
                     )
                     dispatch(Message.PortfolioConfigChanged(current.disabledHoldingIds, sanitizedWeights, updatedQuotes))
                 }
+                is MarketStore.Intent.ExternalCumulativePerformanceUpdated -> {
+                    dispatch(Message.CumulativePerformanceChanged(intent.cumulativePerformance))
+                }
             }
         }
 
@@ -248,7 +260,8 @@ class MarketStoreFactory(
                     quotes = msg.quotes,
                     weightMode = weightMode,
                     disabledHoldingIds = disabledHoldingIds,
-                    customWeights = customWeights
+                    customWeights = customWeights,
+                    cumulativePerformance = cumulativePerformance
                 )
             )
             is Message.WeightModeChanged -> copy(
@@ -257,7 +270,18 @@ class MarketStoreFactory(
                     quotes = quotes,
                     weightMode = msg.mode,
                     disabledHoldingIds = disabledHoldingIds,
-                    customWeights = customWeights
+                    customWeights = customWeights,
+                    cumulativePerformance = cumulativePerformance
+                )
+            )
+            is Message.CumulativePerformanceChanged -> copy(
+                cumulativePerformance = msg.cumulativePerformance,
+                dashboard = MarketUiStateBuilder.buildDashboardState(
+                    quotes = quotes,
+                    weightMode = weightMode,
+                    disabledHoldingIds = disabledHoldingIds,
+                    customWeights = customWeights,
+                    cumulativePerformance = msg.cumulativePerformance
                 )
             )
             is Message.PortfolioConfigChanged -> copy(
@@ -268,7 +292,8 @@ class MarketStoreFactory(
                     quotes = msg.updatedQuotes,
                     weightMode = weightMode,
                     disabledHoldingIds = msg.disabledHoldingIds,
-                    customWeights = msg.customWeights
+                    customWeights = msg.customWeights,
+                    cumulativePerformance = cumulativePerformance
                 )
             )
             is Message.RefreshStateChanged -> copy(
