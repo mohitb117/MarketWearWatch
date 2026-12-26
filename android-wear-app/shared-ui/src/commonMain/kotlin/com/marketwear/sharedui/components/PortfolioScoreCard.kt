@@ -257,26 +257,8 @@ fun PortfolioScoreCard(
 
                 val perf = state.cumulativePerformance
                 val useRaw = state.weightMode == PortfolioWeightMode.RAW_PORTFOLIO
-                val ytdValue = if (perf.hasData) {
-                    if (useRaw) perf.ytdRawPercent else perf.ytdNormalizedPercent
-                } else {
-                    displayQuote.percentChange
-                }
-                val itdValue = if (perf.hasData) {
-                    if (useRaw) perf.inceptionRawPercent else perf.inceptionNormalizedPercent
-                } else {
-                    displayQuote.percentChange
-                }
-                val ytdText = if (perf.hasData) {
-                    if (useRaw) perf.formattedYtdRawPercent() else perf.formattedYtdNormalizedPercent()
-                } else {
-                    displayQuote.formattedPercent
-                }
-                val itdText = if (perf.hasData) {
-                    if (useRaw) perf.formattedInceptionRawPercent() else perf.formattedInceptionNormalizedPercent()
-                } else {
-                    displayQuote.formattedPercent
-                }
+                val ytd = perf.forTimeframe(com.marketwear.shared.model.PerformanceTimeframe.YTD)
+                val itd = perf.forTimeframe(com.marketwear.shared.model.PerformanceTimeframe.ITD)
                 val startLabel = perf.trackingStartDateIso?.let { "since $it" } ?: "tracking today"
 
                 Spacer(modifier = Modifier.height(MarketWearDimens.SmallSpacing))
@@ -286,16 +268,16 @@ fun PortfolioScoreCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     CumulativeGainPill(
-                        label = "YTD",
-                        emoji = if (perf.hasData) perf.ytdEmoji(useRaw) else com.marketwear.shared.model.PerformanceAccumulator.emojiFor(ytdValue),
-                        valueText = ytdText,
-                        isPositive = ytdValue >= 0.0
+                        label = ytd.timeframe.label,
+                        emoji = if (perf.hasData) ytd.emoji(useRaw) else com.marketwear.shared.model.PerformanceAccumulator.emojiFor(displayQuote.percentChange),
+                        valueText = if (perf.hasData) ytd.formattedPercent(useRaw) else displayQuote.formattedPercent,
+                        isPositive = (if (perf.hasData) ytd.percent(useRaw) else displayQuote.percentChange) >= 0.0
                     )
                     CumulativeGainPill(
-                        label = "ITD ($startLabel)",
-                        emoji = if (perf.hasData) perf.inceptionEmoji(useRaw) else com.marketwear.shared.model.PerformanceAccumulator.emojiFor(itdValue),
-                        valueText = itdText,
-                        isPositive = itdValue >= 0.0
+                        label = "${itd.timeframe.label} ($startLabel)",
+                        emoji = if (perf.hasData) itd.emoji(useRaw) else com.marketwear.shared.model.PerformanceAccumulator.emojiFor(displayQuote.percentChange),
+                        valueText = if (perf.hasData) itd.formattedPercent(useRaw) else displayQuote.formattedPercent,
+                        isPositive = (if (perf.hasData) itd.percent(useRaw) else displayQuote.percentChange) >= 0.0
                     )
                 }
 

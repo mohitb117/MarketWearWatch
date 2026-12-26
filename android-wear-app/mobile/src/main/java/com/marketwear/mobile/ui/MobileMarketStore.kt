@@ -93,14 +93,8 @@ class MobileMarketStoreFactory(
         ) : Message
     }
 
-    private fun currentCumulativePerformance(): PortfolioCumulativePerformance {
-        val year = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("America/New_York"))
-            .get(java.util.Calendar.YEAR)
-        return PerformanceAccumulator.summarize(
-            entries = selectionStore.dailyPerformanceEntries.value,
-            currentYear = year
-        )
-    }
+    private fun currentCumulativePerformance(): PortfolioCumulativePerformance =
+        PerformanceAccumulator.summarize(selectionStore.dailyPerformanceEntries.value)
 
     fun create(): MobileMarketStore {
         val initialPref = selectionStore.liveNotificationPreference.value

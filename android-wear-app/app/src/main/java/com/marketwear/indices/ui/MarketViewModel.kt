@@ -97,10 +97,11 @@ class MarketViewModel(
         }
         viewModelScope.launch {
             repository.dailyPerformanceFlow.collect { entries ->
-                val year = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("America/New_York"))
-                    .get(java.util.Calendar.YEAR)
-                val summary = PerformanceAccumulator.summarize(entries, currentYear = year)
-                store.accept(MarketStore.Intent.ExternalCumulativePerformanceUpdated(summary))
+                store.accept(
+                    MarketStore.Intent.ExternalCumulativePerformanceUpdated(
+                        PerformanceAccumulator.summarize(entries)
+                    )
+                )
             }
         }
         viewModelScope.launch {

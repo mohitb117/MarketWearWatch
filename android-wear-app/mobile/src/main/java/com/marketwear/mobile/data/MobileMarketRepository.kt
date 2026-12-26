@@ -57,16 +57,12 @@ class MobileMarketRepository(
         selectionStore?.customWeights ?: MutableStateFlow(emptyMap()),
         selectionStore?.dailyPerformanceEntries ?: MutableStateFlow(emptyList())
     ) { currentQuotes, weightMode, disabledIds, customWeights, performanceEntries ->
-        val cumulative = PerformanceAccumulator.summarize(
-            entries = performanceEntries,
-            currentYear = currentNyYear()
-        )
         MarketUiStateBuilder.buildDashboardState(
             quotes = currentQuotes.ifEmpty { MarketRegistry.getFallbackQuotes() },
             weightMode = weightMode,
             disabledHoldingIds = disabledIds,
             customWeights = customWeights,
-            cumulativePerformance = cumulative
+            cumulativePerformance = PerformanceAccumulator.summarize(performanceEntries)
         )
     }.stateIn(
         scope = repoScope,
@@ -77,8 +73,7 @@ class MobileMarketRepository(
             disabledHoldingIds = selectionStore?.disabledHoldingIds?.value ?: emptySet(),
             customWeights = selectionStore?.customWeights?.value ?: emptyMap(),
             cumulativePerformance = PerformanceAccumulator.summarize(
-                entries = selectionStore?.dailyPerformanceEntries?.value ?: emptyList(),
-                currentYear = currentNyYear()
+                selectionStore?.dailyPerformanceEntries?.value ?: emptyList()
             )
         )
     )
@@ -124,22 +119,13 @@ class MobileMarketRepository(
         _quotes.value = quotes
         selectionStore?.saveCachedQuotes(quotes)
         quotes.firstOrNull { it.symbol == PortfolioRegistry.PORTFOLIO_SYMBOL }?.let { portfolioQuote ->
-            val store = selectionStore
-            if (store != null) {
-                val activeRawWeight = PortfolioRegistry.rawWeightPercentFor(
-                    store.disabledHoldingIds.value,
-                    store.customWeights.value
-                ).let { if (it > 0.0) it else PortfolioRegistry.TOTAL_RAW_WEIGHT_PERCENT }
-                val unnormalized = PortfolioRegistry.toUnnormalizedQuote(portfolioQuote, rawWeightSum = activeRawWeight)
-                val ts = if (portfolioQuote.lastUpdated > 0L) portfolioQuote.lastUpdated else System.currentTimeMillis()
+            selectionStore?.let { store ->
                 store.recordDailyPerformance(
-                    DailyPerformanceEntry(
-                        dateIso = formatNyDateIso(ts),
-                        normalizedPercentChange = portfolioQuote.percentChange,
-                        rawPercentChange = unnormalized.percentChange,
-                        normalizedScore = portfolioQuote.price,
-                        rawScore = unnormalized.price,
-                        lastUpdatedMillis = ts
+                    PerformanceAccumulator.buildDailyEntry(
+                        normalizedQuote = portfolioQuote,
+                        disabledHoldingIds = store.disabledHoldingIds.value,
+                        customWeights = store.customWeights.value,
+                        fallbackTimestampMillis = System.currentTimeMillis()
                     )
                 )
             }
@@ -147,23 +133,6 @@ class MobileMarketRepository(
         _snapshot.value = buildSnapshot(
             quotes = quotes,
             intraday = intradayData.ifEmpty { client.getCachedPortfolioTickerData() }
-        )
-    }
-
-    private fun currentNyYear(): Int {
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"))
-        return cal.get(Calendar.YEAR)
-    }
-
-    private fun formatNyDateIso(epochMillis: Long): String {
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"))
-        cal.timeInMillis = epochMillis
-        return String.format(
-            Locale.US,
-            "%04d-%02d-%02d",
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH) + 1,
-            cal.get(Calendar.DAY_OF_MONTH)
         )
     }
 

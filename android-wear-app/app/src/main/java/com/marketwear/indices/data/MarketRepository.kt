@@ -83,16 +83,12 @@ class MarketRepository(
         selectionStore.customWeights,
         dailyPerformanceFlow
     ) { quotes, weightMode, disabledIds, customWeights, performanceEntries ->
-        val cumulative = PerformanceAccumulator.summarize(
-            entries = performanceEntries,
-            currentYear = currentNyYear()
-        )
         MarketUiStateBuilder.buildDashboardState(
             quotes = quotes,
             weightMode = weightMode,
             disabledHoldingIds = disabledIds,
             customWeights = customWeights,
-            cumulativePerformance = cumulative
+            cumulativePerformance = PerformanceAccumulator.summarize(performanceEntries)
         )
     }.stateIn(
         scope = repoScope,
@@ -253,39 +249,13 @@ class MarketRepository(
 
     private suspend fun recordDailyPerformance(normalizedQuote: IndexQuote) {
         val perfDao = dailyPerformanceDao ?: return
-        val activeRawWeight = PortfolioRegistry.rawWeightPercentFor(
-            selectionStore.disabledHoldingIds.value,
-            selectionStore.customWeights.value
-        ).let { if (it > 0.0) it else PortfolioRegistry.TOTAL_RAW_WEIGHT_PERCENT }
-        val unnormalized = PortfolioRegistry.toUnnormalizedQuote(normalizedQuote, rawWeightSum = activeRawWeight)
-        val ts = if (normalizedQuote.lastUpdated > 0L) normalizedQuote.lastUpdated else System.currentTimeMillis()
-        perfDao.upsert(
-            DailyPerformanceEntity(
-                dateIso = formatNyDateIso(ts),
-                normalizedPercentChange = normalizedQuote.percentChange,
-                rawPercentChange = unnormalized.percentChange,
-                normalizedScore = normalizedQuote.price,
-                rawScore = unnormalized.price,
-                lastUpdatedMillis = ts
-            )
+        val entry = PerformanceAccumulator.buildDailyEntry(
+            normalizedQuote = normalizedQuote,
+            disabledHoldingIds = selectionStore.disabledHoldingIds.value,
+            customWeights = selectionStore.customWeights.value,
+            fallbackTimestampMillis = System.currentTimeMillis()
         )
-    }
-
-    private fun currentNyYear(): Int {
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"))
-        return cal.get(Calendar.YEAR)
-    }
-
-    private fun formatNyDateIso(epochMillis: Long): String {
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"))
-        cal.timeInMillis = epochMillis
-        return String.format(
-            Locale.US,
-            "%04d-%02d-%02d",
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH) + 1,
-            cal.get(Calendar.DAY_OF_MONTH)
-        )
+        perfDao.upsert(DailyPerformanceEntity.fromDomainModel(entry))
     }
 
     suspend fun syncDisabledHoldingsToPhone(

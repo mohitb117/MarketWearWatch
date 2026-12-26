@@ -210,20 +210,13 @@ fun PortfolioScoreWatchCard(
 
             val perf = state.cumulativePerformance
             val useRaw = state.weightMode == PortfolioWeightMode.RAW_PORTFOLIO
-            val ytdText = if (perf.hasData) {
-                if (useRaw) perf.formattedYtdRawPercent() else perf.formattedYtdNormalizedPercent()
-            } else {
-                state.activeQuote.formattedPercent
-            }
-            val itdText = if (perf.hasData) {
-                if (useRaw) perf.formattedInceptionRawPercent() else perf.formattedInceptionNormalizedPercent()
-            } else {
-                state.activeQuote.formattedPercent
-            }
-            val ytdEmoji = if (perf.hasData) perf.ytdEmoji(useRaw) else com.marketwear.shared.model.PerformanceAccumulator.emojiFor(state.activeQuote.percentChange)
-            val itdEmoji = if (perf.hasData) perf.inceptionEmoji(useRaw) else ytdEmoji
+            val ytd = perf.forTimeframe(com.marketwear.shared.model.PerformanceTimeframe.YTD)
+            val itd = perf.forTimeframe(com.marketwear.shared.model.PerformanceTimeframe.ITD)
+            val fallbackEmoji = com.marketwear.shared.model.PerformanceAccumulator.emojiFor(state.activeQuote.percentChange)
+            val ytdText = if (perf.hasData) "${ytd.emoji(useRaw)} ${ytd.formattedPercent(useRaw)}" else "$fallbackEmoji ${state.activeQuote.formattedPercent}"
+            val itdText = if (perf.hasData) "${itd.emoji(useRaw)} ${itd.formattedPercent(useRaw)}" else "$fallbackEmoji ${state.activeQuote.formattedPercent}"
             Text(
-                text = "YTD $ytdEmoji $ytdText · ITD $itdEmoji $itdText",
+                text = "YTD $ytdText · ITD $itdText",
                 style = WatchTabularStyle,
                 fontSize = 8.sp,
                 color = Color(0xFFCBD5E1),
