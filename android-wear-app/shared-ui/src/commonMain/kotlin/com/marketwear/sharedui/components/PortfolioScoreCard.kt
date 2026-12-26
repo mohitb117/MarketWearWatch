@@ -255,34 +255,48 @@ fun PortfolioScoreCard(
                 // Center-origin log-linear bipolar fluctuation meter synced with Android 16 ProgressStyle
                 PortfolioFluctuationBar(spec = displayLiveSpec)
 
-                if (state.cumulativePerformance.hasData) {
-                    val perf = state.cumulativePerformance
-                    val useRaw = state.weightMode == PortfolioWeightMode.RAW_PORTFOLIO
-                    val ytdText = if (useRaw) perf.formattedYtdRawPercent() else perf.formattedYtdNormalizedPercent()
-                    val inceptionText = if (useRaw) perf.formattedInceptionRawPercent() else perf.formattedInceptionNormalizedPercent()
-                    val ytdValue = if (useRaw) perf.ytdRawPercent else perf.ytdNormalizedPercent
-                    val inceptionValue = if (useRaw) perf.inceptionRawPercent else perf.inceptionNormalizedPercent
-                    val startLabel = perf.trackingStartDateIso?.let { "since $it" } ?: "${perf.daysTracked}d"
+                val perf = state.cumulativePerformance
+                val useRaw = state.weightMode == PortfolioWeightMode.RAW_PORTFOLIO
+                val ytdValue = if (perf.hasData) {
+                    if (useRaw) perf.ytdRawPercent else perf.ytdNormalizedPercent
+                } else {
+                    displayQuote.percentChange
+                }
+                val itdValue = if (perf.hasData) {
+                    if (useRaw) perf.inceptionRawPercent else perf.inceptionNormalizedPercent
+                } else {
+                    displayQuote.percentChange
+                }
+                val ytdText = if (perf.hasData) {
+                    if (useRaw) perf.formattedYtdRawPercent() else perf.formattedYtdNormalizedPercent()
+                } else {
+                    displayQuote.formattedPercent
+                }
+                val itdText = if (perf.hasData) {
+                    if (useRaw) perf.formattedInceptionRawPercent() else perf.formattedInceptionNormalizedPercent()
+                } else {
+                    displayQuote.formattedPercent
+                }
+                val startLabel = perf.trackingStartDateIso?.let { "since $it" } ?: "tracking today"
 
-                    Spacer(modifier = Modifier.height(MarketWearDimens.SmallSpacing))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        CumulativeGainPill(
-                            label = "YTD",
-                            emoji = perf.ytdEmoji(useRaw),
-                            valueText = ytdText,
-                            isPositive = ytdValue >= 0.0
-                        )
-                        CumulativeGainPill(
-                            label = "Inception ($startLabel)",
-                            emoji = perf.inceptionEmoji(useRaw),
-                            valueText = inceptionText,
-                            isPositive = inceptionValue >= 0.0
-                        )
-                    }
+                Spacer(modifier = Modifier.height(MarketWearDimens.SmallSpacing))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CumulativeGainPill(
+                        label = "YTD",
+                        emoji = if (perf.hasData) perf.ytdEmoji(useRaw) else com.marketwear.shared.model.PerformanceAccumulator.emojiFor(ytdValue),
+                        valueText = ytdText,
+                        isPositive = ytdValue >= 0.0
+                    )
+                    CumulativeGainPill(
+                        label = "ITD ($startLabel)",
+                        emoji = if (perf.hasData) perf.inceptionEmoji(useRaw) else com.marketwear.shared.model.PerformanceAccumulator.emojiFor(itdValue),
+                        valueText = itdText,
+                        isPositive = itdValue >= 0.0
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(MarketWearDimens.ItemSpacing))

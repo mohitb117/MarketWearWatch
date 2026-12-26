@@ -208,20 +208,28 @@ fun PortfolioScoreWatchCard(
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            if (state.cumulativePerformance.hasData) {
-                val perf = state.cumulativePerformance
-                val useRaw = state.weightMode == PortfolioWeightMode.RAW_PORTFOLIO
-                val ytdText = if (useRaw) perf.formattedYtdRawPercent() else perf.formattedYtdNormalizedPercent()
-                val allText = if (useRaw) perf.formattedInceptionRawPercent() else perf.formattedInceptionNormalizedPercent()
-                Text(
-                    text = "YTD ${perf.ytdEmoji(useRaw)} $ytdText · ALL ${perf.inceptionEmoji(useRaw)} $allText",
-                    style = WatchTabularStyle,
-                    fontSize = 8.sp,
-                    color = Color(0xFFCBD5E1),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            val perf = state.cumulativePerformance
+            val useRaw = state.weightMode == PortfolioWeightMode.RAW_PORTFOLIO
+            val ytdText = if (perf.hasData) {
+                if (useRaw) perf.formattedYtdRawPercent() else perf.formattedYtdNormalizedPercent()
+            } else {
+                state.activeQuote.formattedPercent
             }
+            val itdText = if (perf.hasData) {
+                if (useRaw) perf.formattedInceptionRawPercent() else perf.formattedInceptionNormalizedPercent()
+            } else {
+                state.activeQuote.formattedPercent
+            }
+            val ytdEmoji = if (perf.hasData) perf.ytdEmoji(useRaw) else com.marketwear.shared.model.PerformanceAccumulator.emojiFor(state.activeQuote.percentChange)
+            val itdEmoji = if (perf.hasData) perf.inceptionEmoji(useRaw) else ytdEmoji
+            Text(
+                text = "YTD $ytdEmoji $ytdText · ITD $itdEmoji $itdText",
+                style = WatchTabularStyle,
+                fontSize = 8.sp,
+                color = Color(0xFFCBD5E1),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
             Text(
                 text = "Tap mode · ${state.enabledHoldingsCount}/${state.totalHoldingsCount} active",
