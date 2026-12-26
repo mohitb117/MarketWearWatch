@@ -1,8 +1,10 @@
 package com.marketwear.mobile.data
 
+import com.marketwear.shared.model.DailyPerformanceEntry
 import com.marketwear.shared.model.IndexQuote
 import com.marketwear.shared.model.MarketRegistry
 import com.marketwear.shared.model.MarketSnapshot
+import com.marketwear.shared.model.PerformanceAccumulator
 import com.marketwear.shared.model.PortfolioRegistry
 import com.marketwear.shared.model.TickerIntradayData
 import com.marketwear.shared.ui.MarketDashboardState
@@ -19,6 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Authoritative phone-side repository for market quotes and portfolio state.
@@ -48,13 +53,19 @@ class MobileMarketRepository(
         quotes,
         selectionStore?.weightMode ?: MutableStateFlow(PortfolioWeightMode.NORMALIZED_100),
         selectionStore?.disabledHoldingIds ?: MutableStateFlow(emptySet()),
-        selectionStore?.customWeights ?: MutableStateFlow(emptyMap())
-    ) { currentQuotes, weightMode, disabledIds, customWeights ->
+        selectionStore?.customWeights ?: MutableStateFlow(emptyMap()),
+        selectionStore?.dailyPerformanceEntries ?: MutableStateFlow(emptyList())
+    ) { currentQuotes, weightMode, disabledIds, customWeights, performanceEntries ->
+        val cumulative = PerformanceAccumulator.summarize(
+            entries = performanceEntries,
+            currentYear = currentNyYear()
+        )
         MarketUiStateBuilder.buildDashboardState(
             quotes = currentQuotes.ifEmpty { MarketRegistry.getFallbackQuotes() },
             weightMode = weightMode,
             disabledHoldingIds = disabledIds,
-            customWeights = customWeights
+            customWeights = customWeights,
+            cumulativePerformance = cumulative
         )
     }.stateIn(
         scope = repoScope,
@@ -63,7 +74,11 @@ class MobileMarketRepository(
             quotes = initialQuotes.ifEmpty { MarketRegistry.getFallbackQuotes() },
             weightMode = selectionStore?.weightMode?.value ?: PortfolioWeightMode.NORMALIZED_100,
             disabledHoldingIds = selectionStore?.disabledHoldingIds?.value ?: emptySet(),
-            customWeights = selectionStore?.customWeights?.value ?: emptyMap()
+            customWeights = selectionStore?.customWeights?.value ?: emptyMap(),
+            cumulativePerformance = PerformanceAccumulator.summarize(
+                entries = selectionStore?.dailyPerformanceEntries?.value ?: emptyList(),
+                currentYear = currentNyYear()
+            )
         )
     )
 
@@ -107,9 +122,47 @@ class MobileMarketRepository(
         if (quotes.isEmpty()) return
         _quotes.value = quotes
         selectionStore?.saveCachedQuotes(quotes)
+        quotes.firstOrNull { it.symbol == PortfolioRegistry.PORTFOLIO_SYMBOL }?.let { portfolioQuote ->
+            val store = selectionStore
+            if (store != null) {
+                val activeRawWeight = PortfolioRegistry.rawWeightPercentFor(
+                    store.disabledHoldingIds.value,
+                    store.customWeights.value
+                ).let { if (it > 0.0) it else PortfolioRegistry.TOTAL_RAW_WEIGHT_PERCENT }
+                val unnormalized = PortfolioRegistry.toUnnormalizedQuote(portfolioQuote, rawWeightSum = activeRawWeight)
+                val ts = if (portfolioQuote.lastUpdated > 0L) portfolioQuote.lastUpdated else System.currentTimeMillis()
+                store.recordDailyPerformance(
+                    DailyPerformanceEntry(
+                        dateIso = formatNyDateIso(ts),
+                        normalizedPercentChange = portfolioQuote.percentChange,
+                        rawPercentChange = unnormalized.percentChange,
+                        normalizedScore = portfolioQuote.price,
+                        rawScore = unnormalized.price,
+                        lastUpdatedMillis = ts
+                    )
+                )
+            }
+        }
         _snapshot.value = buildSnapshot(
             quotes = quotes,
             intraday = intradayData.ifEmpty { client.getCachedPortfolioTickerData() }
+        )
+    }
+
+    private fun currentNyYear(): Int {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"))
+        return cal.get(Calendar.YEAR)
+    }
+
+    private fun formatNyDateIso(epochMillis: Long): String {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"))
+        cal.timeInMillis = epochMillis
+        return String.format(
+            Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
         )
     }
 

@@ -1,6 +1,7 @@
 package com.marketwear.shared.ui
 
 import com.marketwear.shared.model.IndexQuote
+import com.marketwear.shared.model.PortfolioCumulativePerformance
 import com.marketwear.shared.model.PortfolioRegistry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -105,6 +106,7 @@ data class PortfolioCardUiState(
     val enabledHoldingsCount: Int = PortfolioRegistry.HOLDINGS.size,
     val totalHoldingsCount: Int = PortfolioRegistry.HOLDINGS.size,
     val activeRawWeightPercent: Double = PortfolioRegistry.TOTAL_RAW_WEIGHT_PERCENT,
+    val cumulativePerformance: PortfolioCumulativePerformance = PortfolioCumulativePerformance(),
     val liveUpdateSpec: PortfolioLiveUpdateSpec = PortfolioLiveUpdateFormatter.buildSpec(
         activeQuote = activeQuote,
         enabledHoldingsCount = enabledHoldingsCount,
@@ -142,7 +144,8 @@ object MarketUiStateBuilder {
         normalizedQuote: IndexQuote,
         weightMode: PortfolioWeightMode = PortfolioWeightMode.NORMALIZED_100,
         disabledHoldingIds: Set<String> = emptySet(),
-        customWeights: Map<String, Double> = emptyMap()
+        customWeights: Map<String, Double> = emptyMap(),
+        cumulativePerformance: PortfolioCumulativePerformance = PortfolioCumulativePerformance()
     ): PortfolioCardUiState {
         val totalHoldingsCount = PortfolioRegistry.HOLDINGS.size
         val enabledHoldings = PortfolioRegistry.activeHoldings(disabledHoldingIds, customWeights)
@@ -217,6 +220,7 @@ object MarketUiStateBuilder {
             enabledHoldingsCount = enabledHoldingsCount,
             totalHoldingsCount = totalHoldingsCount,
             activeRawWeightPercent = activeRawWeight,
+            cumulativePerformance = cumulativePerformance,
             liveUpdateSpec = liveUpdateSpec
         )
     }
@@ -226,7 +230,8 @@ object MarketUiStateBuilder {
         weightMode: PortfolioWeightMode = PortfolioWeightMode.NORMALIZED_100,
         fallbackTimestampMillis: Long = 0L,
         disabledHoldingIds: Set<String> = emptySet(),
-        customWeights: Map<String, Double> = emptyMap()
+        customWeights: Map<String, Double> = emptyMap(),
+        cumulativePerformance: PortfolioCumulativePerformance = PortfolioCumulativePerformance()
     ): MarketDashboardState {
         val latestUpdated = quotes.maxOfOrNull { it.lastUpdated } ?: fallbackTimestampMillis
         val portfolioQuote = quotes.firstOrNull { it.symbol == PortfolioRegistry.PORTFOLIO_SYMBOL }
@@ -241,7 +246,8 @@ object MarketUiStateBuilder {
                 normalizedQuote = portfolioQuote,
                 weightMode = weightMode,
                 disabledHoldingIds = disabledHoldingIds,
-                customWeights = customWeights
+                customWeights = customWeights,
+                cumulativePerformance = cumulativePerformance
             ),
             indices = indices,
             sectors = sectors,

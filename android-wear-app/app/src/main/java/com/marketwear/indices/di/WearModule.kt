@@ -14,6 +14,7 @@ import org.koin.dsl.module
 val wearModule = module {
     single { MarketDatabase.getInstance(androidContext()) }
     single { get<MarketDatabase>().indexQuoteDao() }
+    single { get<MarketDatabase>().dailyPerformanceDao() }
     single { WatchPortfolioSelectionStore(androidContext()) }
     single { WatchLiveNotificationManager(androidContext()) }
     single {
@@ -21,7 +22,8 @@ val wearModule = module {
             context = androidContext(),
             dao = get(),
             sharedClient = get(),
-            selectionStore = get()
+            selectionStore = get(),
+            dailyPerformanceDao = get()
         )
     }
     single {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -254,6 +255,36 @@ fun PortfolioScoreCard(
                 // Center-origin log-linear bipolar fluctuation meter synced with Android 16 ProgressStyle
                 PortfolioFluctuationBar(spec = displayLiveSpec)
 
+                if (state.cumulativePerformance.hasData) {
+                    val perf = state.cumulativePerformance
+                    val useRaw = state.weightMode == PortfolioWeightMode.RAW_PORTFOLIO
+                    val ytdText = if (useRaw) perf.formattedYtdRawPercent() else perf.formattedYtdNormalizedPercent()
+                    val inceptionText = if (useRaw) perf.formattedInceptionRawPercent() else perf.formattedInceptionNormalizedPercent()
+                    val ytdValue = if (useRaw) perf.ytdRawPercent else perf.ytdNormalizedPercent
+                    val inceptionValue = if (useRaw) perf.inceptionRawPercent else perf.inceptionNormalizedPercent
+                    val startLabel = perf.trackingStartDateIso?.let { "since $it" } ?: "${perf.daysTracked}d"
+
+                    Spacer(modifier = Modifier.height(MarketWearDimens.SmallSpacing))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CumulativeGainPill(
+                            label = "YTD",
+                            emoji = perf.ytdEmoji(useRaw),
+                            valueText = ytdText,
+                            isPositive = ytdValue >= 0.0
+                        )
+                        CumulativeGainPill(
+                            label = "Inception ($startLabel)",
+                            emoji = perf.inceptionEmoji(useRaw),
+                            valueText = inceptionText,
+                            isPositive = inceptionValue >= 0.0
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(MarketWearDimens.ItemSpacing))
 
                 Surface(
@@ -302,6 +333,29 @@ fun PortfolioScoreCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CumulativeGainPill(
+    label: String,
+    emoji: String,
+    valueText: String,
+    isPositive: Boolean
+) {
+    val accent = if (isPositive) Color(0xFF00E676) else Color(0xFFFF1744)
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = accent.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+    ) {
+        Text(
+            text = "$label: $emoji $valueText",
+            style = MaterialTheme.typography.labelSmall.merge(MarketWearTextStyles.Tabular),
+            fontWeight = FontWeight.SemiBold,
+            color = accent,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
     }
 }
 

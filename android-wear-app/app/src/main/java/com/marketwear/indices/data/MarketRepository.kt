@@ -6,11 +6,16 @@ import android.net.NetworkCapabilities
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
+import com.marketwear.indices.data.db.DailyPerformanceDao
+import com.marketwear.indices.data.db.DailyPerformanceEntity
 import com.marketwear.indices.data.db.IndexQuoteDao
 import com.marketwear.indices.data.db.IndexQuoteEntity
 import com.marketwear.indices.sync.MarketSyncWorker
 import com.marketwear.shared.contracts.WearConstants
+import com.marketwear.shared.model.DailyPerformanceEntry
 import com.marketwear.shared.model.MarketRegistry
+import com.marketwear.shared.model.PerformanceAccumulator
+import com.marketwear.shared.model.PortfolioRegistry
 import com.marketwear.shared.network.SharedMarketClient
 import com.marketwear.shared.platform.isUsMarketWindowActive
 import com.marketwear.shared.ui.MarketDashboardState
@@ -23,12 +28,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Repository responsible for managing market indices data using Room as the single source of truth.
@@ -39,7 +48,8 @@ class MarketRepository(
     private val context: Context,
     private val dao: IndexQuoteDao,
     private val sharedClient: SharedMarketClient,
-    private val selectionStore: WatchPortfolioSelectionStore = WatchPortfolioSelectionStore(context)
+    private val selectionStore: WatchPortfolioSelectionStore = WatchPortfolioSelectionStore(context),
+    private val dailyPerformanceDao: DailyPerformanceDao? = null
 ) {
 
     private val capabilityClient = Wearable.getCapabilityClient(context)
@@ -56,22 +66,33 @@ class MarketRepository(
         }
     }
 
+    val dailyPerformanceFlow: Flow<List<DailyPerformanceEntry>> =
+        dailyPerformanceDao?.getAllFlow()?.map { entities ->
+            entities.map { it.toDomainModel() }
+        } ?: flowOf(emptyList())
+
     /**
      * Single Authoritative Unified Data Flow for Wear OS.
-     * Combines Room quotes with user portfolio preferences (weight mode, custom weights, disabled holdings)
-     * at the persistence layer, pre-computing the exact [MarketDashboardState] for all presentation modalities.
+     * Combines Room quotes, daily performance ledger (for YTD & Since Inception),
+     * and user portfolio preferences at the persistence layer.
      */
     val dashboardFlow: StateFlow<MarketDashboardState> = combine(
         quotesFlow,
         selectionStore.weightMode,
         selectionStore.disabledHoldingIds,
-        selectionStore.customWeights
-    ) { quotes, weightMode, disabledIds, customWeights ->
+        selectionStore.customWeights,
+        dailyPerformanceFlow
+    ) { quotes, weightMode, disabledIds, customWeights, performanceEntries ->
+        val cumulative = PerformanceAccumulator.summarize(
+            entries = performanceEntries,
+            currentYear = currentNyYear()
+        )
         MarketUiStateBuilder.buildDashboardState(
             quotes = quotes,
             weightMode = weightMode,
             disabledHoldingIds = disabledIds,
-            customWeights = customWeights
+            customWeights = customWeights,
+            cumulativePerformance = cumulative
         )
     }.stateIn(
         scope = repoScope,
@@ -176,6 +197,9 @@ class MarketRepository(
         if (fetchedQuotes.isNotEmpty()) {
             val entities = fetchedQuotes.map { IndexQuoteEntity.fromDomainModel(it) }
             dao.insertOrUpdate(entities)
+            fetchedQuotes.firstOrNull { it.symbol == PortfolioRegistry.PORTFOLIO_SYMBOL }?.let {
+                recordDailyPerformance(it)
+            }
             syncQuotesToPhone(fetchedQuotes, intradayCache)
         }
 
@@ -206,6 +230,44 @@ class MarketRepository(
 
     suspend fun persistRecomputedPortfolioQuote(quote: IndexQuote) = withContext(Dispatchers.IO) {
         dao.insertOrUpdate(IndexQuoteEntity.fromDomainModel(quote))
+        recordDailyPerformance(quote)
+    }
+
+    private suspend fun recordDailyPerformance(normalizedQuote: IndexQuote) {
+        val perfDao = dailyPerformanceDao ?: return
+        val activeRawWeight = PortfolioRegistry.rawWeightPercentFor(
+            selectionStore.disabledHoldingIds.value,
+            selectionStore.customWeights.value
+        ).let { if (it > 0.0) it else PortfolioRegistry.TOTAL_RAW_WEIGHT_PERCENT }
+        val unnormalized = PortfolioRegistry.toUnnormalizedQuote(normalizedQuote, rawWeightSum = activeRawWeight)
+        val ts = if (normalizedQuote.lastUpdated > 0L) normalizedQuote.lastUpdated else System.currentTimeMillis()
+        perfDao.upsert(
+            DailyPerformanceEntity(
+                dateIso = formatNyDateIso(ts),
+                normalizedPercentChange = normalizedQuote.percentChange,
+                rawPercentChange = unnormalized.percentChange,
+                normalizedScore = normalizedQuote.price,
+                rawScore = unnormalized.price,
+                lastUpdatedMillis = ts
+            )
+        )
+    }
+
+    private fun currentNyYear(): Int {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"))
+        return cal.get(Calendar.YEAR)
+    }
+
+    private fun formatNyDateIso(epochMillis: Long): String {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"))
+        cal.timeInMillis = epochMillis
+        return String.format(
+            Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
     }
 
     suspend fun syncDisabledHoldingsToPhone(
