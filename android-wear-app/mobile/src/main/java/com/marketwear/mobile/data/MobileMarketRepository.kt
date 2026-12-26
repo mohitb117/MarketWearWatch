@@ -7,6 +7,7 @@ import com.marketwear.shared.model.MarketSnapshot
 import com.marketwear.shared.model.PerformanceAccumulator
 import com.marketwear.shared.model.PortfolioRegistry
 import com.marketwear.shared.model.TickerIntradayData
+import com.marketwear.shared.network.SharedMarketClient
 import com.marketwear.shared.ui.MarketDashboardState
 import com.marketwear.shared.ui.MarketUiStateBuilder
 import com.marketwear.shared.ui.PortfolioWeightMode
@@ -186,7 +187,28 @@ class MobileMarketRepository(
         }
         val intraday = client.getCachedPortfolioTickerData()
         commitQuotes(results, intraday)
+        backfillHistoricalPerformanceIfNeeded(disabledHoldingIds, customWeights)
         results
+    }
+
+    private suspend fun backfillHistoricalPerformanceIfNeeded(
+        disabledHoldingIds: Set<String>,
+        customWeights: Map<String, Double>
+    ) {
+        val store = selectionStore ?: return
+        if (store.dailyPerformanceEntries.value.size >= 5) return
+        try {
+            val history = SharedMarketClient().fetchDailyPerformanceHistory(
+                range = "ytd",
+                disabledHoldingIds = disabledHoldingIds,
+                customWeights = customWeights
+            )
+            if (history.isNotEmpty()) {
+                store.insertMissingDailyPerformance(history)
+            }
+        } catch (_: Exception) {
+            // Non-fatal: live daily tracking continues unaffected
+        }
     }
 
     fun getCachedPortfolioTickerData(): Map<String, TickerIntradayData> =

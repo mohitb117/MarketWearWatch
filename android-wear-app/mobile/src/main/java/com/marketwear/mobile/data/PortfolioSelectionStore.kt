@@ -125,6 +125,16 @@ class PortfolioSelectionStore(context: Context) {
         prefs.edit().putString(KEY_DAILY_PERFORMANCE_HISTORY_JSON, json.encodeToString(sorted)).apply()
     }
 
+    fun insertMissingDailyPerformance(entries: List<DailyPerformanceEntry>) {
+        if (entries.isEmpty()) return
+        val existingDates = _dailyPerformanceEntries.value.map { it.dateIso }.toHashSet()
+        val missing = entries.filter { it.dateIso !in existingDates }
+        if (missing.isEmpty()) return
+        val sorted = (_dailyPerformanceEntries.value + missing).sortedBy { it.dateIso }
+        _dailyPerformanceEntries.value = sorted
+        prefs.edit().putString(KEY_DAILY_PERFORMANCE_HISTORY_JSON, json.encodeToString(sorted)).apply()
+    }
+
     private fun loadDailyPerformanceEntries(): List<DailyPerformanceEntry> {
         val raw = prefs.getString(KEY_DAILY_PERFORMANCE_HISTORY_JSON, null) ?: return emptyList()
         return try {
