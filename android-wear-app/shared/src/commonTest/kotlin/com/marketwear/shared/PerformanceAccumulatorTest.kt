@@ -72,4 +72,10 @@ class PerformanceAccumulatorTest {
         assertEquals("+1.20%", PerformanceAccumulator.formatSignedPercent(1.2))
         assertEquals("-1.20%", PerformanceAccumulator.formatSignedPercent(-1.2))
     }
+
+    @Test
+    fun convertsEpochSecondsToIsoDate() {
+        assertEquals("1970-01-01", PerformanceAccumulator.epochSecondsToIsoDate(0L))
+        assertEquals("2026-12-26", PerformanceAccumulator.epochSecondsToIsoDate(1798243200L))
+    }
 }

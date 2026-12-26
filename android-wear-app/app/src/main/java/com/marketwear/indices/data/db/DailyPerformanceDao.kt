@@ -23,4 +23,7 @@ interface DailyPerformanceDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: DailyPerformanceEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(entries: List<DailyPerformanceEntity>)
 }

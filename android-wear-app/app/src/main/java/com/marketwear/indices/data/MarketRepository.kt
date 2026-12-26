@@ -200,6 +200,7 @@ class MarketRepository(
             fetchedQuotes.firstOrNull { it.symbol == PortfolioRegistry.PORTFOLIO_SYMBOL }?.let {
                 recordDailyPerformance(it)
             }
+            backfillHistoricalPerformanceIfNeeded()
             syncQuotesToPhone(fetchedQuotes, intradayCache)
         }
 
@@ -231,6 +232,23 @@ class MarketRepository(
     suspend fun persistRecomputedPortfolioQuote(quote: IndexQuote) = withContext(Dispatchers.IO) {
         dao.insertOrUpdate(IndexQuoteEntity.fromDomainModel(quote))
         recordDailyPerformance(quote)
+    }
+
+    private suspend fun backfillHistoricalPerformanceIfNeeded() {
+        val perfDao = dailyPerformanceDao ?: return
+        if (perfDao.getCount() >= 5) return
+        try {
+            val history = sharedClient.fetchDailyPerformanceHistory(
+                range = "ytd",
+                disabledHoldingIds = selectionStore.disabledHoldingIds.value,
+                customWeights = selectionStore.customWeights.value
+            )
+            if (history.isNotEmpty()) {
+                perfDao.insertMissing(history.map { DailyPerformanceEntity.fromDomainModel(it) })
+            }
+        } catch (_: Exception) {
+            // Non-fatal: live daily tracking continues unaffected
+        }
     }
 
     private suspend fun recordDailyPerformance(normalizedQuote: IndexQuote) {

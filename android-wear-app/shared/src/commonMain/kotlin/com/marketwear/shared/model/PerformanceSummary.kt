@@ -106,4 +106,25 @@ object PerformanceAccumulator {
         value > 0.0 -> "🚀"
         else -> "🚑"
     }
+
+    /**
+     * Pure KMP conversion of Unix epoch seconds to ISO-8601 calendar date (`YYYY-MM-DD`, UTC)
+     * using Howard Hinnant's civil-from-days algorithm.
+     */
+    fun epochSecondsToIsoDate(epochSeconds: Long): String {
+        val z = (epochSeconds / 86_400L) + 719_468L
+        val era = (if (z >= 0) z else z - 146_096L) / 146_097L
+        val doe = (z - era * 146_097L).toInt()
+        val yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
+        val y = yoe + era * 400L
+        val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        val mp = (5 * doy + 2) / 153
+        val d = doy - (153 * mp + 2) / 5 + 1
+        val m = mp + if (mp < 10) 3 else -9
+        val year = y + if (m <= 2) 1L else 0L
+        val ys = year.toString().padStart(4, '0')
+        val ms = m.toString().padStart(2, '0')
+        val ds = d.toString().padStart(2, '0')
+        return "$ys-$ms-$ds"
+    }
 }

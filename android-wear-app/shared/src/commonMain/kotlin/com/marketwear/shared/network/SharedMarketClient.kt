@@ -1,9 +1,11 @@
 package com.marketwear.shared.network
 
+import com.marketwear.shared.model.DailyPerformanceEntry
 import com.marketwear.shared.model.IndexQuote
 import com.marketwear.shared.model.InstrumentCategory
 import com.marketwear.shared.model.MarketInstrument
 import com.marketwear.shared.model.MarketRegistry
+import com.marketwear.shared.model.PerformanceAccumulator
 import com.marketwear.shared.model.PortfolioRegistry
 import com.marketwear.shared.model.TickerIntradayData
 import com.marketwear.shared.platform.createPlatformHttpClient
@@ -29,6 +31,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /**
  * Shared KMP network client for querying Yahoo Finance v8 chart API across Android & iPhone.
@@ -337,5 +340,95 @@ class SharedMarketClient(
         if (quoteArr.isNullOrEmpty()) return emptyList()
         val closeArr = quoteArr[0].jsonObject["close"]?.jsonArray ?: return emptyList()
         return closeArr.mapNotNull { it.jsonPrimitive.doubleOrNull }
+    }
+
+    /**
+     * Fetches historical daily close bars (`interval=1d&range=ytd` by default) for active portfolio
+     * holdings and aggregates day-over-day weighted returns into [DailyPerformanceEntry] rows.
+     * Used for one-time non-destructive backfill of `daily_performance` so YTD/ITD are populated immediately.
+     */
+    suspend fun fetchDailyPerformanceHistory(
+        range: String = "ytd",
+        disabledHoldingIds: Set<String> = emptySet(),
+        customWeights: Map<String, Double> = emptyMap()
+    ): List<DailyPerformanceEntry> = coroutineScope {
+        val activeHoldings = PortfolioRegistry.activeHoldings(disabledHoldingIds, customWeights)
+        if (activeHoldings.isEmpty()) return@coroutineScope emptyList()
+
+        val activeRawWeight = PortfolioRegistry.rawWeightPercentFor(disabledHoldingIds, customWeights)
+            .let { if (it > 0.0) it else PortfolioRegistry.TOTAL_RAW_WEIGHT_PERCENT }
+        val now = currentTimeMillis()
+
+        val perHoldingDailyChanges = activeHoldings.map { holding ->
+            async {
+                requestSemaphore.withPermit {
+                    try {
+                        val encodedTicker = holding.yahooTicker.replace("^", "%5E")
+                        val endpoint = "https://query1.finance.yahoo.com/v8/finance/chart/$encodedTicker?interval=1d&range=$range"
+                        val response = client.get(endpoint) {
+                            header("User-Agent", "Mozilla/5.0 (MarketWear KMP)")
+                            header("Accept", "application/json")
+                        }
+                        if (response.status != HttpStatusCode.OK) return@withPermit null
+                        val root = json.parseToJsonElement(response.bodyAsText()).jsonObject
+                        val resultObj = root["chart"]?.jsonObject?.get("result")?.jsonArray?.firstOrNull()?.jsonObject
+                            ?: return@withPermit null
+                        val timestamps = resultObj["timestamp"]?.jsonArray ?: return@withPermit null
+                        val closes = resultObj["indicators"]?.jsonObject?.get("quote")
+                            ?.jsonArray?.firstOrNull()?.jsonObject?.get("close")?.jsonArray
+                            ?: return@withPermit null
+
+                        val dailyCloses = mutableListOf<Pair<String, Double>>()
+                        val len = minOf(timestamps.size, closes.size)
+                        for (i in 0 until len) {
+                            val tsSec = timestamps[i].jsonPrimitive.longOrNull ?: continue
+                            val close = closes[i].jsonPrimitive.doubleOrNull ?: continue
+                            if (close <= 0.0) continue
+                            dailyCloses.add(PerformanceAccumulator.epochSecondsToIsoDate(tsSec) to close)
+                        }
+
+                        val pctByDate = mutableMapOf<String, Double>()
+                        for (i in 1 until dailyCloses.size) {
+                            val prevClose = dailyCloses[i - 1].second
+                            val (dateIso, currClose) = dailyCloses[i]
+                            if (prevClose > 0.0) {
+                                pctByDate[dateIso] = ((currClose - prevClose) / prevClose) * 100.0
+                            }
+                        }
+                        val weight = customWeights[holding.id]?.takeIf { it > 0.0 } ?: holding.weightPercent
+                        weight to pctByDate
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            }
+        }.awaitAll().filterNotNull()
+
+        if (perHoldingDailyChanges.isEmpty()) return@coroutineScope emptyList()
+
+        val allDates = perHoldingDailyChanges.flatMap { it.second.keys }.toSortedSet()
+        allDates.mapNotNull { dateIso ->
+            var weightedSum = 0.0
+            var weightSum = 0.0
+            for ((weight, map) in perHoldingDailyChanges) {
+                val pct = map[dateIso] ?: continue
+                weightedSum += weight * pct
+                weightSum += weight
+            }
+            if (weightSum <= 0.0) {
+                null
+            } else {
+                val normalizedPct = weightedSum / weightSum
+                val rawPct = normalizedPct * (activeRawWeight / 100.0)
+                DailyPerformanceEntry(
+                    dateIso = dateIso,
+                    normalizedPercentChange = normalizedPct,
+                    rawPercentChange = rawPct,
+                    normalizedScore = 100.0 + normalizedPct,
+                    rawScore = 100.0 + rawPct,
+                    lastUpdatedMillis = now
+                )
+            }
+        }
     }
 }
