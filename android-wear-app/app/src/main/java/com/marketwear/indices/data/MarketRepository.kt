@@ -6,11 +6,16 @@ import android.net.NetworkCapabilities
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
+import com.marketwear.indices.data.db.DailyPerformanceDao
+import com.marketwear.indices.data.db.DailyPerformanceEntity
 import com.marketwear.indices.data.db.IndexQuoteDao
 import com.marketwear.indices.data.db.IndexQuoteEntity
 import com.marketwear.indices.sync.MarketSyncWorker
 import com.marketwear.shared.contracts.WearConstants
+import com.marketwear.shared.model.DailyPerformanceEntry
 import com.marketwear.shared.model.MarketRegistry
+import com.marketwear.shared.model.PerformanceAccumulator
+import com.marketwear.shared.model.PortfolioRegistry
 import com.marketwear.shared.network.SharedMarketClient
 import com.marketwear.shared.platform.isUsMarketWindowActive
 import com.marketwear.shared.ui.MarketDashboardState
@@ -23,12 +28,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Repository responsible for managing market indices data using Room as the single source of truth.
@@ -39,7 +48,8 @@ class MarketRepository(
     private val context: Context,
     private val dao: IndexQuoteDao,
     private val sharedClient: SharedMarketClient,
-    private val selectionStore: WatchPortfolioSelectionStore = WatchPortfolioSelectionStore(context)
+    private val selectionStore: WatchPortfolioSelectionStore = WatchPortfolioSelectionStore(context),
+    private val dailyPerformanceDao: DailyPerformanceDao? = null
 ) {
 
     private val capabilityClient = Wearable.getCapabilityClient(context)
@@ -56,22 +66,29 @@ class MarketRepository(
         }
     }
 
+    val dailyPerformanceFlow: Flow<List<DailyPerformanceEntry>> =
+        dailyPerformanceDao?.getAllFlow()?.map { entities ->
+            entities.map { it.toDomainModel() }
+        } ?: flowOf(emptyList())
+
     /**
      * Single Authoritative Unified Data Flow for Wear OS.
-     * Combines Room quotes with user portfolio preferences (weight mode, custom weights, disabled holdings)
-     * at the persistence layer, pre-computing the exact [MarketDashboardState] for all presentation modalities.
+     * Combines Room quotes, daily performance ledger (for YTD & Since Inception),
+     * and user portfolio preferences at the persistence layer.
      */
     val dashboardFlow: StateFlow<MarketDashboardState> = combine(
         quotesFlow,
         selectionStore.weightMode,
         selectionStore.disabledHoldingIds,
-        selectionStore.customWeights
-    ) { quotes, weightMode, disabledIds, customWeights ->
+        selectionStore.customWeights,
+        dailyPerformanceFlow
+    ) { quotes, weightMode, disabledIds, customWeights, performanceEntries ->
         MarketUiStateBuilder.buildDashboardState(
             quotes = quotes,
             weightMode = weightMode,
             disabledHoldingIds = disabledIds,
-            customWeights = customWeights
+            customWeights = customWeights,
+            cumulativePerformance = PerformanceAccumulator.summarize(performanceEntries)
         )
     }.stateIn(
         scope = repoScope,
@@ -176,6 +193,10 @@ class MarketRepository(
         if (fetchedQuotes.isNotEmpty()) {
             val entities = fetchedQuotes.map { IndexQuoteEntity.fromDomainModel(it) }
             dao.insertOrUpdate(entities)
+            fetchedQuotes.firstOrNull { it.symbol == PortfolioRegistry.PORTFOLIO_SYMBOL }?.let {
+                recordDailyPerformance(it)
+            }
+            backfillHistoricalPerformanceIfNeeded()
             syncQuotesToPhone(fetchedQuotes, intradayCache)
         }
 
@@ -206,6 +227,35 @@ class MarketRepository(
 
     suspend fun persistRecomputedPortfolioQuote(quote: IndexQuote) = withContext(Dispatchers.IO) {
         dao.insertOrUpdate(IndexQuoteEntity.fromDomainModel(quote))
+        recordDailyPerformance(quote)
+    }
+
+    private suspend fun backfillHistoricalPerformanceIfNeeded() {
+        val perfDao = dailyPerformanceDao ?: return
+        if (perfDao.getCount() >= 5) return
+        try {
+            val history = sharedClient.fetchDailyPerformanceHistory(
+                range = "ytd",
+                disabledHoldingIds = selectionStore.disabledHoldingIds.value,
+                customWeights = selectionStore.customWeights.value
+            )
+            if (history.isNotEmpty()) {
+                perfDao.insertMissing(history.map { DailyPerformanceEntity.fromDomainModel(it) })
+            }
+        } catch (_: Exception) {
+            // Non-fatal: live daily tracking continues unaffected
+        }
+    }
+
+    private suspend fun recordDailyPerformance(normalizedQuote: IndexQuote) {
+        val perfDao = dailyPerformanceDao ?: return
+        val entry = PerformanceAccumulator.buildDailyEntry(
+            normalizedQuote = normalizedQuote,
+            disabledHoldingIds = selectionStore.disabledHoldingIds.value,
+            customWeights = selectionStore.customWeights.value,
+            fallbackTimestampMillis = System.currentTimeMillis()
+        )
+        perfDao.upsert(DailyPerformanceEntity.fromDomainModel(entry))
     }
 
     suspend fun syncDisabledHoldingsToPhone(

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -254,6 +255,32 @@ fun PortfolioScoreCard(
                 // Center-origin log-linear bipolar fluctuation meter synced with Android 16 ProgressStyle
                 PortfolioFluctuationBar(spec = displayLiveSpec)
 
+                val perf = state.cumulativePerformance
+                val useRaw = state.weightMode == PortfolioWeightMode.RAW_PORTFOLIO
+                val ytd = perf.forTimeframe(com.marketwear.shared.model.PerformanceTimeframe.YTD)
+                val itd = perf.forTimeframe(com.marketwear.shared.model.PerformanceTimeframe.ITD)
+                val startLabel = perf.trackingStartDateIso?.let { "since $it" } ?: "tracking today"
+
+                Spacer(modifier = Modifier.height(MarketWearDimens.SmallSpacing))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CumulativeGainPill(
+                        label = ytd.timeframe.label,
+                        emoji = if (perf.hasData) ytd.emoji(useRaw) else com.marketwear.shared.model.PerformanceAccumulator.emojiFor(displayQuote.percentChange),
+                        valueText = if (perf.hasData) ytd.formattedPercent(useRaw) else displayQuote.formattedPercent,
+                        isPositive = (if (perf.hasData) ytd.percent(useRaw) else displayQuote.percentChange) >= 0.0
+                    )
+                    CumulativeGainPill(
+                        label = "${itd.timeframe.label} ($startLabel)",
+                        emoji = if (perf.hasData) itd.emoji(useRaw) else com.marketwear.shared.model.PerformanceAccumulator.emojiFor(displayQuote.percentChange),
+                        valueText = if (perf.hasData) itd.formattedPercent(useRaw) else displayQuote.formattedPercent,
+                        isPositive = (if (perf.hasData) itd.percent(useRaw) else displayQuote.percentChange) >= 0.0
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(MarketWearDimens.ItemSpacing))
 
                 Surface(
@@ -302,6 +329,29 @@ fun PortfolioScoreCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CumulativeGainPill(
+    label: String,
+    emoji: String,
+    valueText: String,
+    isPositive: Boolean
+) {
+    val accent = if (isPositive) Color(0xFF00E676) else Color(0xFFFF1744)
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = accent.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+    ) {
+        Text(
+            text = "$label: $emoji $valueText",
+            style = MaterialTheme.typography.labelSmall.merge(MarketWearTextStyles.Tabular),
+            fontWeight = FontWeight.SemiBold,
+            color = accent,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
     }
 }
 

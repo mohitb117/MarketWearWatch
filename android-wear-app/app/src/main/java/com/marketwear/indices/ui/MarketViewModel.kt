@@ -11,6 +11,7 @@ import com.marketwear.indices.data.IndexQuote
 import com.marketwear.indices.data.MarketRepository
 import com.marketwear.indices.data.WatchPortfolioSelectionStore
 import com.marketwear.indices.notification.WatchLiveNotificationManager
+import com.marketwear.shared.model.PerformanceAccumulator
 import com.marketwear.shared.model.PortfolioRegistry
 import com.marketwear.shared.ui.MarketIntent
 import com.marketwear.shared.ui.MarketStore
@@ -92,6 +93,15 @@ class MarketViewModel(
         viewModelScope.launch {
             repository.quotesFlow.collect { quotes ->
                 store.accept(MarketStore.Intent.ExternalQuotesUpdated(quotes))
+            }
+        }
+        viewModelScope.launch {
+            repository.dailyPerformanceFlow.collect { entries ->
+                store.accept(
+                    MarketStore.Intent.ExternalCumulativePerformanceUpdated(
+                        PerformanceAccumulator.summarize(entries)
+                    )
+                )
             }
         }
         viewModelScope.launch {

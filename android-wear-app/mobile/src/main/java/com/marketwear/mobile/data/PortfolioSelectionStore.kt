@@ -1,6 +1,7 @@
 package com.marketwear.mobile.data
 
 import android.content.Context
+import com.marketwear.shared.model.DailyPerformanceEntry
 import com.marketwear.shared.model.IndexQuote
 import com.marketwear.shared.ui.LiveNotificationPreference
 import com.marketwear.shared.ui.MarketStateReducer
@@ -44,6 +45,9 @@ class PortfolioSelectionStore(context: Context) {
 
     private val _cachedQuotes = MutableStateFlow(loadCachedQuotes())
     val cachedQuotes: StateFlow<List<IndexQuote>> = _cachedQuotes.asStateFlow()
+
+    private val _dailyPerformanceEntries = MutableStateFlow(loadDailyPerformanceEntries())
+    val dailyPerformanceEntries: StateFlow<List<DailyPerformanceEntry>> = _dailyPerformanceEntries.asStateFlow()
 
     fun toggleHolding(holdingId: String): Set<String> {
         val next = MarketStateReducer.reduceHoldingToggle(_disabledHoldingIds.value, holdingId)
@@ -108,6 +112,38 @@ class PortfolioSelectionStore(context: Context) {
         prefs.edit().putString(KEY_CACHED_QUOTES_JSON, json.encodeToString(quotes)).apply()
     }
 
+    fun recordDailyPerformance(entry: DailyPerformanceEntry) {
+        val current = _dailyPerformanceEntries.value.toMutableList()
+        val existingIdx = current.indexOfFirst { it.dateIso == entry.dateIso }
+        if (existingIdx >= 0) {
+            current[existingIdx] = entry
+        } else {
+            current.add(entry)
+        }
+        val sorted = current.sortedBy { it.dateIso }
+        _dailyPerformanceEntries.value = sorted
+        prefs.edit().putString(KEY_DAILY_PERFORMANCE_HISTORY_JSON, json.encodeToString(sorted)).apply()
+    }
+
+    fun insertMissingDailyPerformance(entries: List<DailyPerformanceEntry>) {
+        if (entries.isEmpty()) return
+        val existingDates = _dailyPerformanceEntries.value.map { it.dateIso }.toHashSet()
+        val missing = entries.filter { it.dateIso !in existingDates }
+        if (missing.isEmpty()) return
+        val sorted = (_dailyPerformanceEntries.value + missing).sortedBy { it.dateIso }
+        _dailyPerformanceEntries.value = sorted
+        prefs.edit().putString(KEY_DAILY_PERFORMANCE_HISTORY_JSON, json.encodeToString(sorted)).apply()
+    }
+
+    private fun loadDailyPerformanceEntries(): List<DailyPerformanceEntry> {
+        val raw = prefs.getString(KEY_DAILY_PERFORMANCE_HISTORY_JSON, null) ?: return emptyList()
+        return try {
+            json.decodeFromString<List<DailyPerformanceEntry>>(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     private fun loadWeightMode(): PortfolioWeightMode {
         val raw = prefs.getString(KEY_WEIGHT_MODE, null)
         return PortfolioWeightMode.entries.firstOrNull { it.name == raw }
@@ -149,5 +185,6 @@ class PortfolioSelectionStore(context: Context) {
         private const val KEY_NOTIFICATION_EXPANSION_MODE = "live_notification_expansion_mode"
         private const val KEY_WEIGHT_MODE = "portfolio_weight_mode"
         private const val KEY_CACHED_QUOTES_JSON = "cached_quotes_json_v1"
+        private const val KEY_DAILY_PERFORMANCE_HISTORY_JSON = "daily_performance_history_json_v1"
     }
 }

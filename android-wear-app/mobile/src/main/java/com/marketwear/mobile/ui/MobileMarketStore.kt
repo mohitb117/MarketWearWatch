@@ -13,6 +13,8 @@ import com.marketwear.mobile.notification.PortfolioLiveNotificationManager
 import com.marketwear.mobile.sync.WearDataSyncManager
 import com.marketwear.mobile.widget.MarketGlanceWidget
 import com.marketwear.shared.model.IndexQuote
+import com.marketwear.shared.model.PerformanceAccumulator
+import com.marketwear.shared.model.PortfolioCumulativePerformance
 import com.marketwear.shared.ui.LiveNotificationDeliveryState
 import com.marketwear.shared.ui.LiveNotificationPreference
 import com.marketwear.shared.ui.MarketIntent
@@ -60,6 +62,9 @@ class MobileMarketStoreFactory(
             val weightMode: PortfolioWeightMode,
             val expansionMode: NotificationExpansionMode
         ) : Action
+        data class ExternalPerformanceHistoryChanged(
+            val cumulativePerformance: PortfolioCumulativePerformance
+        ) : Action
     }
 
     private sealed interface Message {
@@ -71,7 +76,8 @@ class MobileMarketStoreFactory(
             val refreshState: RefreshState,
             val watchConnectionState: WatchConnectionState,
             val lastSyncedTimestamp: Long,
-            val errorMessage: String?
+            val errorMessage: String?,
+            val cumulativePerformance: PortfolioCumulativePerformance = PortfolioCumulativePerformance()
         ) : Message
 
         data class NotificationStateUpdated(
@@ -87,6 +93,9 @@ class MobileMarketStoreFactory(
         ) : Message
     }
 
+    private fun currentCumulativePerformance(): PortfolioCumulativePerformance =
+        PerformanceAccumulator.summarize(selectionStore.dailyPerformanceEntries.value)
+
     fun create(): MobileMarketStore {
         val initialPref = selectionStore.liveNotificationPreference.value
         val initialQuotes = repository.quotes.value.ifEmpty { selectionStore.cachedQuotes.value }
@@ -99,6 +108,7 @@ class MobileMarketStoreFactory(
             errorMessage = null,
             disabledHoldingIds = selectionStore.disabledHoldingIds.value,
             customWeights = selectionStore.customWeights.value,
+            cumulativePerformance = currentCumulativePerformance(),
             liveNotificationPreference = initialPref,
             liveNotificationState = liveNotificationManager.resolveDeliveryState(initialPref),
             notificationExpansionMode = selectionStore.notificationExpansionMode.value,
@@ -144,6 +154,11 @@ class MobileMarketStoreFactory(
                     weightMode to expansionMode
                 }.drop(1).collect { (weightMode, expansionMode) ->
                     dispatch(Action.ExternalNotificationStoreChanged(weightMode, expansionMode))
+                }
+            }
+            scope.launch {
+                selectionStore.dailyPerformanceEntries.drop(1).collect {
+                    dispatch(Action.ExternalPerformanceHistoryChanged(currentCumulativePerformance()))
                 }
             }
         }
@@ -197,6 +212,11 @@ class MobileMarketStoreFactory(
                     } else {
                         syncLiveNotification(state(), deliveryState)
                     }
+                }
+                is Action.ExternalPerformanceHistoryChanged -> {
+                    val current = state()
+                    val deliveryState = liveNotificationManager.resolveDeliveryState(current.liveNotificationPreference)
+                    dispatchUpdatedCore(deliveryState = deliveryState)
                 }
             }
         }
@@ -336,7 +356,8 @@ class MobileMarketStoreFactory(
                     refreshState = refreshState,
                     watchConnectionState = watchConnectionState,
                     lastSyncedTimestamp = lastSyncedTimestamp,
-                    errorMessage = errorMessage
+                    errorMessage = errorMessage,
+                    cumulativePerformance = currentCumulativePerformance()
                 )
             )
             // Build preview of next state to push accurate notification spec immediately
@@ -349,6 +370,7 @@ class MobileMarketStoreFactory(
                 errorMessage = errorMessage,
                 disabledHoldingIds = disabledHoldingIds,
                 customWeights = customWeights,
+                cumulativePerformance = currentCumulativePerformance(),
                 liveNotificationPreference = prevState.liveNotificationPreference,
                 liveNotificationState = deliveryState,
                 notificationExpansionMode = prevState.notificationExpansionMode,
@@ -508,6 +530,7 @@ class MobileMarketStoreFactory(
                 errorMessage = msg.errorMessage,
                 disabledHoldingIds = msg.disabledHoldingIds,
                 customWeights = msg.customWeights,
+                cumulativePerformance = msg.cumulativePerformance,
                 liveNotificationPreference = liveNotificationPreference,
                 liveNotificationState = liveNotificationState,
                 notificationExpansionMode = notificationExpansionMode,

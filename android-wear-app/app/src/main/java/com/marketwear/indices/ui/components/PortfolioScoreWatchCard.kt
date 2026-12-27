@@ -208,6 +208,22 @@ fun PortfolioScoreWatchCard(
 
             Spacer(modifier = Modifier.height(2.dp))
 
+            val perf = state.cumulativePerformance
+            val useRaw = state.weightMode == PortfolioWeightMode.RAW_PORTFOLIO
+            val ytd = perf.forTimeframe(com.marketwear.shared.model.PerformanceTimeframe.YTD)
+            val itd = perf.forTimeframe(com.marketwear.shared.model.PerformanceTimeframe.ITD)
+            val fallbackEmoji = com.marketwear.shared.model.PerformanceAccumulator.emojiFor(state.activeQuote.percentChange)
+            val ytdText = if (perf.hasData) "${ytd.emoji(useRaw)} ${ytd.formattedPercent(useRaw)}" else "$fallbackEmoji ${state.activeQuote.formattedPercent}"
+            val itdText = if (perf.hasData) "${itd.emoji(useRaw)} ${itd.formattedPercent(useRaw)}" else "$fallbackEmoji ${state.activeQuote.formattedPercent}"
+            Text(
+                text = "YTD $ytdText · ITD $itdText",
+                style = WatchTabularStyle,
+                fontSize = 8.sp,
+                color = Color(0xFFCBD5E1),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
             Text(
                 text = "Tap mode · ${state.enabledHoldingsCount}/${state.totalHoldingsCount} active",
                 style = WatchTabularStyle,

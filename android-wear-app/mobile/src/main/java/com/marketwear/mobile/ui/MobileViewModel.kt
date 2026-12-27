@@ -11,6 +11,7 @@ import com.marketwear.mobile.data.PortfolioSelectionStore
 import com.marketwear.mobile.notification.PortfolioLiveNotificationManager
 import com.marketwear.mobile.sync.WearDataSyncManager
 import com.marketwear.shared.model.IndexQuote
+import com.marketwear.shared.model.PortfolioCumulativePerformance
 import com.marketwear.shared.platform.isUsMarketWindowActive
 import com.marketwear.shared.ui.LiveNotificationDeliveryState
 import com.marketwear.shared.ui.LiveNotificationPreference
@@ -76,6 +77,7 @@ class MobileViewModel(
             errorMessage: String?,
             disabledHoldingIds: Set<String> = emptySet(),
             customWeights: Map<String, Double> = emptyMap(),
+            cumulativePerformance: PortfolioCumulativePerformance = PortfolioCumulativePerformance(),
             liveNotificationPreference: LiveNotificationPreference = LiveNotificationPreference.ACTIVE,
             liveNotificationState: LiveNotificationDeliveryState = LiveNotificationDeliveryState.PROMOTED_LIVE_UPDATE,
             notificationExpansionMode: NotificationExpansionMode = NotificationExpansionMode.EXPANDED,
@@ -89,7 +91,8 @@ class MobileViewModel(
                 weightMode = weightMode,
                 fallbackTimestampMillis = lastSyncedTimestamp,
                 disabledHoldingIds = disabledHoldingIds,
-                customWeights = customWeights
+                customWeights = customWeights,
+                cumulativePerformance = cumulativePerformance
             )
             val formattedTime = if (lastSyncedTimestamp > 0L) {
                 Instant.ofEpochMilli(lastSyncedTimestamp)

@@ -1,10 +1,13 @@
 package com.marketwear.mobile.data
 
+import com.marketwear.shared.model.DailyPerformanceEntry
 import com.marketwear.shared.model.IndexQuote
 import com.marketwear.shared.model.MarketRegistry
 import com.marketwear.shared.model.MarketSnapshot
+import com.marketwear.shared.model.PerformanceAccumulator
 import com.marketwear.shared.model.PortfolioRegistry
 import com.marketwear.shared.model.TickerIntradayData
+import com.marketwear.shared.network.SharedMarketClient
 import com.marketwear.shared.ui.MarketDashboardState
 import com.marketwear.shared.ui.MarketUiStateBuilder
 import com.marketwear.shared.ui.PortfolioWeightMode
@@ -19,6 +22,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Authoritative phone-side repository for market quotes and portfolio state.
@@ -48,13 +54,15 @@ class MobileMarketRepository(
         quotes,
         selectionStore?.weightMode ?: MutableStateFlow(PortfolioWeightMode.NORMALIZED_100),
         selectionStore?.disabledHoldingIds ?: MutableStateFlow(emptySet()),
-        selectionStore?.customWeights ?: MutableStateFlow(emptyMap())
-    ) { currentQuotes, weightMode, disabledIds, customWeights ->
+        selectionStore?.customWeights ?: MutableStateFlow(emptyMap()),
+        selectionStore?.dailyPerformanceEntries ?: MutableStateFlow(emptyList())
+    ) { currentQuotes, weightMode, disabledIds, customWeights, performanceEntries ->
         MarketUiStateBuilder.buildDashboardState(
             quotes = currentQuotes.ifEmpty { MarketRegistry.getFallbackQuotes() },
             weightMode = weightMode,
             disabledHoldingIds = disabledIds,
-            customWeights = customWeights
+            customWeights = customWeights,
+            cumulativePerformance = PerformanceAccumulator.summarize(performanceEntries)
         )
     }.stateIn(
         scope = repoScope,
@@ -63,7 +71,10 @@ class MobileMarketRepository(
             quotes = initialQuotes.ifEmpty { MarketRegistry.getFallbackQuotes() },
             weightMode = selectionStore?.weightMode?.value ?: PortfolioWeightMode.NORMALIZED_100,
             disabledHoldingIds = selectionStore?.disabledHoldingIds?.value ?: emptySet(),
-            customWeights = selectionStore?.customWeights?.value ?: emptyMap()
+            customWeights = selectionStore?.customWeights?.value ?: emptyMap(),
+            cumulativePerformance = PerformanceAccumulator.summarize(
+                selectionStore?.dailyPerformanceEntries?.value ?: emptyList()
+            )
         )
     )
 
@@ -107,6 +118,18 @@ class MobileMarketRepository(
         if (quotes.isEmpty()) return
         _quotes.value = quotes
         selectionStore?.saveCachedQuotes(quotes)
+        quotes.firstOrNull { it.symbol == PortfolioRegistry.PORTFOLIO_SYMBOL }?.let { portfolioQuote ->
+            selectionStore?.let { store ->
+                store.recordDailyPerformance(
+                    PerformanceAccumulator.buildDailyEntry(
+                        normalizedQuote = portfolioQuote,
+                        disabledHoldingIds = store.disabledHoldingIds.value,
+                        customWeights = store.customWeights.value,
+                        fallbackTimestampMillis = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
         _snapshot.value = buildSnapshot(
             quotes = quotes,
             intraday = intradayData.ifEmpty { client.getCachedPortfolioTickerData() }
@@ -133,7 +156,28 @@ class MobileMarketRepository(
         }
         val intraday = client.getCachedPortfolioTickerData()
         commitQuotes(results, intraday)
+        backfillHistoricalPerformanceIfNeeded(disabledHoldingIds, customWeights)
         results
+    }
+
+    private suspend fun backfillHistoricalPerformanceIfNeeded(
+        disabledHoldingIds: Set<String>,
+        customWeights: Map<String, Double>
+    ) {
+        val store = selectionStore ?: return
+        if (store.dailyPerformanceEntries.value.size >= 5) return
+        try {
+            val history = SharedMarketClient().fetchDailyPerformanceHistory(
+                range = "ytd",
+                disabledHoldingIds = disabledHoldingIds,
+                customWeights = customWeights
+            )
+            if (history.isNotEmpty()) {
+                store.insertMissingDailyPerformance(history)
+            }
+        } catch (_: Exception) {
+            // Non-fatal: live daily tracking continues unaffected
+        }
     }
 
     fun getCachedPortfolioTickerData(): Map<String, TickerIntradayData> =
